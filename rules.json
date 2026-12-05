@@ -1,0 +1,83 @@
+// Firestore Security Rules source (kept at the requested rules.json path).
+// This file contains Firebase Rules language, not JSON. It is a conservative
+// starter based on the Flutter models; verify field names against the backend
+// schema before deploying.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function owns(data) {
+      return signedIn() && data.userId == request.auth.uid;
+    }
+
+    function validVisibility(data) {
+      return data.visibility in ['public', 'private'];
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly([
+          'name', 'email', 'photoUrl', 'createdAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.email is string;
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'photoUrl'
+        ])
+        && request.resource.data.name is string;
+      allow delete: if false;
+    }
+
+    match /audios/{audioId} {
+      allow read: if resource.data.visibility == 'public' || owns(resource.data);
+      allow create: if owns(request.resource.data)
+        && validVisibility(request.resource.data)
+        && request.resource.data.keys().hasOnly([
+          'id', 'name', 'userId', 'userName', 'audioUrl',
+          'thumbnailImageUrl', 'visibility', 'createdAt',
+          'cloudinaryPublicId', 'cloudinaryResourceType', 'duration', 'bytes'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.audioUrl is string;
+      allow update: if owns(resource.data)
+        && request.resource.data.userId == resource.data.userId
+        && validVisibility(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'userName', 'audioUrl', 'thumbnailImageUrl', 'visibility',
+          'cloudinaryPublicId', 'cloudinaryResourceType', 'duration', 'bytes'
+        ]);
+      allow delete: if owns(resource.data);
+    }
+
+    match /playlists/{playlistId} {
+      allow read: if resource.data.visibility == 'public' || owns(resource.data);
+      allow create: if owns(request.resource.data)
+        && validVisibility(request.resource.data)
+        && request.resource.data.keys().hasOnly([
+          'id', 'name', 'visibility', 'userId', 'userName', 'imageUrl',
+          'createdAt', 'audioIds', 'cloudinaryPublicId'
+        ])
+        && request.resource.data.name is string;
+      allow update: if owns(resource.data)
+        && request.resource.data.userId == resource.data.userId
+        && validVisibility(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'visibility', 'imageUrl', 'audioIds', 'cloudinaryPublicId'
+        ]);
+      allow delete: if owns(resource.data);
+    }
+
+    // Do not let clients claim legacy identity mappings or access unspecified
+    // collections. Add feature-specific matches only after the schema is known.
+    match /legacyAccountMappings/{mappingId} {
+      allow read, write: if false;
+    }
+  }
+}
