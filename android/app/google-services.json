@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "712496758614",
+    "project_id": "tune-world-shashi",
+    "storage_bucket": "tune-world-shashi.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:712496758614:android:ea31b65ff7a49f707fa0f7",
+        "android_client_info": {
+          "package_name": "com.example.tune_world"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "712496758614-njv401evoaho9hv4hh5bfpn8h4vp1m8v.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.tune_world",
+            "certificate_hash": "4205362ddb25c9f5f63b4aacfb676c1a22001d92"
+          }
+        },
+        {
+          "client_id": "712496758614-k0a39v0elcrl5o47v86gcbek73u8rp4f.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAwp9rtAjTtFmJUe1s1VFEK_RwidBPjrHs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "712496758614-k0a39v0elcrl5o47v86gcbek73u8rp4f.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
