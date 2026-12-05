@@ -1,30 +1,16 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:tune_world/main.dart';
+import 'package:tune_world/models/playlist_model.dart';
+import 'package:tune_world/widgets/artwork_surface.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const TuneWorldApp());
-
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  testWidgets('player displays track content when artwork is missing', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home:ArtworkSurface(uri:null,child:Text('Now playing'))));
+    expect(find.text('Now playing'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
+  test('playlist rows use the Firestore uploader name',(){
+    final playlist=PlaylistModel.fromJson({'userId':'alice','userName':'Alice'});
+    expect(playlist.userName,'Alice');
   });
 }

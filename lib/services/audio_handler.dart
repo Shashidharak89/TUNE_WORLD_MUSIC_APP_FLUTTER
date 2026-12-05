@@ -1,6 +1,8 @@
 import 'dart:math';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
+
 import '../models/audio_model.dart';
 
 Future<AudioHandler> initAudioService() async {
@@ -17,7 +19,8 @@ Future<AudioHandler> initAudioService() async {
   );
 }
 
-class TuneWorldAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
+class TuneWorldAudioHandler extends BaseAudioHandler
+    with QueueHandler, SeekHandler {
   final AudioPlayer _player = AudioPlayer();
   List<AudioModel> _playlist = [];
   int _currentIndex = -1;
@@ -73,7 +76,9 @@ class TuneWorldAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   @override
   Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) async {
-    _isShuffle = (shuffleMode == AudioServiceShuffleMode.all || shuffleMode == AudioServiceShuffleMode.group);
+    _isShuffle =
+        (shuffleMode == AudioServiceShuffleMode.all ||
+        shuffleMode == AudioServiceShuffleMode.group);
     _playedIndices.clear();
     _shuffleHistory.clear();
     if (_isShuffle && _currentIndex >= 0 && _currentIndex < _playlist.length) {
@@ -87,39 +92,68 @@ class TuneWorldAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     final playing = _player.playing;
     final state = _player.processingState;
 
-    playbackState.add(playbackState.value.copyWith(
-      controls: [
-        MediaControl.skipToPrevious,
-        if (playing) MediaControl.pause else MediaControl.play,
-        MediaControl.skipToNext,
-        MediaControl.stop,
-      ],
-      systemActions: const {
-        MediaAction.seek,
-        MediaAction.seekForward,
-        MediaAction.seekBackward,
-        MediaAction.skipToNext,
-        MediaAction.skipToPrevious,
-        MediaAction.play,
-        MediaAction.pause,
-        MediaAction.stop,
-        MediaAction.setShuffleMode,
-      },
-      androidCompactActionIndices: const [0, 1, 2],
-      shuffleMode: _isShuffle ? AudioServiceShuffleMode.all : AudioServiceShuffleMode.none,
-      processingState: const {
-        ProcessingState.idle: AudioProcessingState.idle,
-        ProcessingState.loading: AudioProcessingState.loading,
-        ProcessingState.buffering: AudioProcessingState.buffering,
-        ProcessingState.ready: AudioProcessingState.ready,
-        ProcessingState.completed: AudioProcessingState.completed,
-      }[state]!,
-      playing: playing,
-      updatePosition: _player.position,
-      bufferedPosition: _player.bufferedPosition,
-      speed: _player.speed,
-      queueIndex: _currentIndex,
-    ));
+    playbackState.add(
+      playbackState.value.copyWith(
+        controls: [
+          MediaControl.skipToPrevious,
+          if (playing) MediaControl.pause else MediaControl.play,
+          MediaControl.skipToNext,
+          MediaControl.stop,
+        ],
+        systemActions: const {
+          MediaAction.seek,
+          MediaAction.seekForward,
+          MediaAction.seekBackward,
+          MediaAction.skipToNext,
+          MediaAction.skipToPrevious,
+          MediaAction.play,
+          MediaAction.pause,
+          MediaAction.stop,
+          MediaAction.setShuffleMode,
+        },
+        androidCompactActionIndices: const [0, 1, 2],
+        shuffleMode: _isShuffle
+            ? AudioServiceShuffleMode.all
+            : AudioServiceShuffleMode.none,
+        processingState: const {
+          ProcessingState.idle: AudioProcessingState.idle,
+          ProcessingState.loading: AudioProcessingState.loading,
+          ProcessingState.buffering: AudioProcessingState.buffering,
+          ProcessingState.ready: AudioProcessingState.ready,
+          ProcessingState.completed: AudioProcessingState.completed,
+        }[state]!,
+        playing: playing,
+        updatePosition: _player.position,
+        bufferedPosition: _player.bufferedPosition,
+        speed: _player.speed,
+        queueIndex: _currentIndex,
+      ),
+    );
+  }
+
+  void editUpcoming(int index, {int? destination}) {
+    if (index <= _currentIndex || index >= _playlist.length) return;
+    if (destination != null &&
+        (destination <= _currentIndex || destination >= _playlist.length))
+      return;
+    final song = _playlist.removeAt(index);
+    if (destination != null) _playlist.insert(destination, song);
+    _playedIndices.removeWhere((i) => i > _currentIndex);
+    _shuffleHistory.removeWhere((i) => i > _currentIndex);
+    _updateQueueItems();
+  }
+
+  Future<void> enqueue(AudioModel song, {bool next = false}) async {
+    if (_playlist.isEmpty) {
+      await playTrack(song);
+      return;
+    }
+    _playlist.insert(next ? _currentIndex + 1 : _playlist.length, song);
+    if (next) {
+      _playedIndices.removeWhere((i) => i > _currentIndex);
+      _shuffleHistory.removeWhere((i) => i > _currentIndex);
+    }
+    _updateQueueItems();
   }
 
   void appendQueue(List<AudioModel> newAudios) {
@@ -128,21 +162,26 @@ class TuneWorldAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   }
 
   void _updateQueueItems() {
-    final items = _playlist.map((audio) => MediaItem(
-      id: audio.id.isNotEmpty ? audio.id : audio.audioUrl,
-      title: audio.name,
-      artist: audio.userName ?? 'Tune World Artist',
-      album: 'Tune World',
-      artUri: audio.thumbnailImageUrl.isNotEmpty
-          ? Uri.tryParse(audio.thumbnailImageUrl)
-          : null,
-      extras: {'url': audio.audioUrl},
-    )).toList();
+    final items = _playlist
+        .map(
+          (audio) => MediaItem(
+            id: audio.id.isNotEmpty ? audio.id : audio.audioUrl,
+            title: audio.name,
+            artist: audio.userName ?? 'Tune World Artist',
+            album: 'Tune World',
+            artUri: audio.thumbnailImageUrl.isNotEmpty
+                ? Uri.tryParse(audio.thumbnailImageUrl)
+                : null,
+            extras: {'url': audio.audioUrl},
+          ),
+        )
+        .toList();
 
     queue.add(items);
   }
 
-  Future<void> playTrack(AudioModel audio, {
+  Future<void> playTrack(
+    AudioModel audio, {
     List<AudioModel>? queueList,
     int? index,
     Future<bool> Function()? fetchMoreCallback,
@@ -153,10 +192,13 @@ class TuneWorldAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
     if (queueList != null && queueList.isNotEmpty) {
       _playlist = List.from(queueList);
-      _currentIndex = index ??
-          _playlist.indexWhere((item) =>
-              (item.id.isNotEmpty && item.id == audio.id) ||
-              (item.audioUrl.isNotEmpty && item.audioUrl == audio.audioUrl));
+      _currentIndex =
+          index ??
+          _playlist.indexWhere(
+            (item) =>
+                (item.id.isNotEmpty && item.id == audio.id) ||
+                (item.audioUrl.isNotEmpty && item.audioUrl == audio.audioUrl),
+          );
       if (_currentIndex == -1) _currentIndex = 0;
     } else {
       _playlist = [audio];
@@ -173,7 +215,7 @@ class TuneWorldAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     _updateQueueItems();
 
     final currentAudio = _playlist[_currentIndex];
-    
+
     // Create MediaItem for system notification controls
     final item = MediaItem(
       id: currentAudio.id.isNotEmpty ? currentAudio.id : currentAudio.audioUrl,
@@ -187,7 +229,7 @@ class TuneWorldAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     );
 
     mediaItem.add(item);
-    
+
     try {
       final url = currentAudio.audioUrl;
       if (url.startsWith('http://') || url.startsWith('https://')) {
@@ -232,7 +274,11 @@ class TuneWorldAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   Future<void> skipToQueueItem(int index) async {
     if (index >= 0 && index < _playlist.length) {
       _currentIndex = index;
-      await playTrack(_playlist[_currentIndex], queueList: _playlist, index: _currentIndex);
+      await playTrack(
+        _playlist[_currentIndex],
+        queueList: _playlist,
+        index: _currentIndex,
+      );
     }
   }
 
@@ -257,7 +303,11 @@ class TuneWorldAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
         _currentIndex = nextIdx;
         _playedIndices.add(_currentIndex);
         _shuffleHistory.add(_currentIndex);
-        await playTrack(_playlist[_currentIndex], queueList: _playlist, index: _currentIndex);
+        await playTrack(
+          _playlist[_currentIndex],
+          queueList: _playlist,
+          index: _currentIndex,
+        );
         return;
       } else {
         // All songs in queue played; check if more tracks can be fetched automatically
@@ -276,7 +326,11 @@ class TuneWorldAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
               _currentIndex = nextIdx;
               _playedIndices.add(_currentIndex);
               _shuffleHistory.add(_currentIndex);
-              await playTrack(_playlist[_currentIndex], queueList: _playlist, index: _currentIndex);
+              await playTrack(
+                _playlist[_currentIndex],
+                queueList: _playlist,
+                index: _currentIndex,
+              );
               return;
             }
           }
@@ -293,20 +347,32 @@ class TuneWorldAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
         _currentIndex = allIndices.first;
         _playedIndices.add(_currentIndex);
         _shuffleHistory.add(_currentIndex);
-        await playTrack(_playlist[_currentIndex], queueList: _playlist, index: _currentIndex);
+        await playTrack(
+          _playlist[_currentIndex],
+          queueList: _playlist,
+          index: _currentIndex,
+        );
         return;
       }
     } else {
       // Order mode: sequential playback (0 -> 1 -> 2 ...)
       if (_currentIndex < _playlist.length - 1) {
         _currentIndex++;
-        await playTrack(_playlist[_currentIndex], queueList: _playlist, index: _currentIndex);
+        await playTrack(
+          _playlist[_currentIndex],
+          queueList: _playlist,
+          index: _currentIndex,
+        );
       } else {
         if (onFetchMore != null) {
           final hasMore = await onFetchMore!();
           if (hasMore && _currentIndex < _playlist.length - 1) {
             _currentIndex++;
-            await playTrack(_playlist[_currentIndex], queueList: _playlist, index: _currentIndex);
+            await playTrack(
+              _playlist[_currentIndex],
+              queueList: _playlist,
+              index: _currentIndex,
+            );
             return;
           }
         }
@@ -326,15 +392,27 @@ class TuneWorldAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       _shuffleHistory.removeLast(); // current track
       final prevIndex = _shuffleHistory.last;
       _currentIndex = prevIndex;
-      await playTrack(_playlist[_currentIndex], queueList: _playlist, index: _currentIndex);
+      await playTrack(
+        _playlist[_currentIndex],
+        queueList: _playlist,
+        index: _currentIndex,
+      );
     } else {
       // Order mode
       if (_currentIndex > 0) {
         _currentIndex--;
-        await playTrack(_playlist[_currentIndex], queueList: _playlist, index: _currentIndex);
+        await playTrack(
+          _playlist[_currentIndex],
+          queueList: _playlist,
+          index: _currentIndex,
+        );
       } else if (_playlist.isNotEmpty) {
         _currentIndex = _playlist.length - 1;
-        await playTrack(_playlist[_currentIndex], queueList: _playlist, index: _currentIndex);
+        await playTrack(
+          _playlist[_currentIndex],
+          queueList: _playlist,
+          index: _currentIndex,
+        );
       }
     }
   }

@@ -18,7 +18,7 @@ class PlaylistModel {
   });
 
   factory PlaylistModel.fromJson(Map<String, dynamic> json) {
-    String uName = 'Unknown User';
+    String uName = json['userName'] as String? ?? 'Unknown User';
     String uId = '';
 
     if (json['userId'] is Map) {

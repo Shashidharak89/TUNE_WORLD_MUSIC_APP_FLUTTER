@@ -1,20 +1,14 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
-/// Android options come from the registered Android app's google-services.json.
-/// Register a Web app in the same Firebase project and run `flutterfire
-/// configure` to replace this file with the generated cross-platform options.
+/// Public Firebase client configuration for the registered web and Android apps.
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
-      const webAppId = String.fromEnvironment('FIREBASE_WEB_APP_ID');
-      if (webAppId.isEmpty) {
-        throw UnsupportedError(
-          'Register Tune World as a Web app in tune-world-shashi and run flutterfire configure.',
-        );
-      }
+      const webAppId = String.fromEnvironment('FIREBASE_WEB_APP_ID',
+          defaultValue: '1:712496758614:web:075fbf570ed81fa47fa0f7');
       return FirebaseOptions(
-        apiKey: 'AIzaSyAwp9rtAjTtFmJUe1s1VFEK_RwidBPjrHs',
+        apiKey: 'AIzaSyDuIp0Sa-tpRqCYqjYs6i0MvUCzGst4n4g',
         appId: webAppId,
         authDomain: 'tune-world-shashi.firebaseapp.com',
         messagingSenderId: '712496758614',

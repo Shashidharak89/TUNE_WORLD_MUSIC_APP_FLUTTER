@@ -67,7 +67,6 @@ class ApiService {
     Query<Map<String, dynamic>> query = _db.collection(collection);
     if (ownerUid != null) query = query.where('userId', isEqualTo: ownerUid);
     if (publicOnly) query = query.where('visibility', isEqualTo: 'public');
-    final count = (await query.count().get()).count ?? 0;
     query = _search(query, search);
     if ((search ?? '').trim().isEmpty)
       query = query.orderBy('createdAt', descending: true);
@@ -78,21 +77,7 @@ class ApiService {
     final pageDocs = snapshot.docs
         .skip((safePage - 1) * safePageSize)
         .take(safePageSize);
-    final effectiveCount = search?.trim().isNotEmpty == true
-        ? (await _search(
-                ownerUid != null
-                    ? _db
-                          .collection(collection)
-                          .where('userId', isEqualTo: ownerUid)
-                    : publicOnly
-                    ? _db
-                          .collection(collection)
-                          .where('visibility', isEqualTo: 'public')
-                    : _db.collection(collection),
-                search,
-              ).count().get()).count ??
-              0
-        : count;
+    final effectiveCount = (await query.count().get()).count ?? 0;
 
     return {
       responseKey: pageDocs.map(_documentMap).toList(),

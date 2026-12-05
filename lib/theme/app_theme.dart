@@ -1,22 +1,22 @@
 import 'package:flutter/material.dart';
 
 class AppTheme {
-  static const Color background = Color(0xFF0F0E17);
-  static const Color cardBg = Color(0xFF1F1D2B);
-  static const Color cardBgLight = Color(0xFF2A2739);
+  static const Color background = Color(0xFF121212);
+  static const Color cardBg = Color(0xFF181818);
+  static const Color cardBgLight = Color(0xFF282828);
 
-  static const Color primaryAccent = Color(0xFF00F2FE); // Neon Cyan
-  static const Color secondaryAccent = Color(0xFF4FACFE); // Electric Blue
-  static const Color purpleAccent = Color(0xFF7B2CBF); // Vibrant Purple
+  static const Color primaryAccent = Color(0xFF1ED760);
+  static const Color secondaryAccent = Color(0xFFA4E7BC);
+  static const Color purpleAccent = Color(0xFF496A56);
 
   static const LinearGradient primaryGradient = LinearGradient(
-    colors: [Color(0xFF00F2FE), Color(0xFF4FACFE)],
+    colors: [Color(0xFF1ED760), Color(0xFFA4E7BC)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient purpleGradient = LinearGradient(
-    colors: [Color(0xFF9D4EDD), Color(0xFF5A189A)],
+    colors: [Color(0xFF42664C), Color(0xFF182C21)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
@@ -30,12 +30,12 @@ class AppTheme {
         primary: primaryAccent,
         secondary: secondaryAccent,
         surface: cardBg,
-        background: background,
+        onPrimary: Colors.black,
       ),
       appBarTheme: const AppBarTheme(
         backgroundColor: background,
         elevation: 0,
-        centerTitle: true,
+        centerTitle: false,
         titleTextStyle: TextStyle(
           fontSize: 20,
           fontWeight: FontWeight.bold,
@@ -44,7 +44,7 @@ class AppTheme {
       ),
       cardTheme: CardThemeData(
         color: cardBg,
-        elevation: 4,
+        elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
         ),
@@ -54,7 +54,7 @@ class AppTheme {
         selectedItemColor: primaryAccent,
         unselectedItemColor: Colors.grey,
         type: BottomNavigationBarType.fixed,
-        elevation: 10,
+        elevation: 0,
       ),
     );
   }

@@ -48,11 +48,7 @@ class AudioTileWidget extends StatelessWidget {
 
   void _showOptionsMenu(BuildContext context) {
     final auth = Provider.of<AuthProvider>(context, listen: false);
-    final isOwner =
-        auth.isLoggedIn &&
-        (auth.user?.id == audio.userId ||
-            auth.user?.id == audio.id ||
-            audio.userId.isEmpty);
+    final isOwner = auth.isLoggedIn && auth.user?.id == audio.userId;
 
     showModalBottomSheet(
       context: context,
@@ -62,200 +58,211 @@ class AudioTileWidget extends StatelessWidget {
       ),
       builder: (ctx) {
         return SafeArea(
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Header
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(8),
-                          color: AppTheme.purpleAccent.withValues(alpha: 0.2),
-                        ),
-                        child: audio.thumbnailImageUrl.isNotEmpty
-                            ? ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: Image.network(
-                                  audio.thumbnailImageUrl,
-                                  fit: BoxFit.cover,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.music_note,
-                                color: AppTheme.primaryAccent,
-                              ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              audio.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                            Text(
-                              audio.userName ?? 'Tune World Artist',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: Colors.grey,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Divider(color: Colors.white12),
-
-                // Option: Add to Playlist
-                ListTile(
-                  leading: const Icon(
-                    Icons.playlist_add,
-                    color: AppTheme.primaryAccent,
-                  ),
-                  title: const Text(
-                    'Add to Playlist',
-                    style: TextStyle(color: Colors.white),
-                  ),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _showAddToPlaylistDialog(context);
-                  },
-                ),
-
-                // Option: Download Track
-                ListTile(
-                  leading: const Icon(
-                    Icons.file_download_outlined,
-                    color: Colors.greenAccent,
-                  ),
-                  title: const Text(
-                    'Download Track',
-                    style: TextStyle(color: Colors.white),
-                  ),
-                  subtitle: const Text(
-                    'Save to TuneWorld downloads',
-                    style: TextStyle(color: Colors.grey, fontSize: 11),
-                  ),
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Starting download for "${audio.name}"...',
-                        ),
-                      ),
-                    );
-                    final dlProv = Provider.of<DownloadProvider>(
-                      context,
-                      listen: false,
-                    );
-                    final success = await dlProv.downloadTrack(audio);
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            success
-                                ? 'Downloaded "${audio.name}" successfully to Download/TuneWorld!'
-                                : (dlProv.errorMessage ?? 'Download failed'),
+          child: SingleChildScrollView(
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Header
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            color: AppTheme.purpleAccent.withValues(alpha: 0.2),
                           ),
-                          backgroundColor: success
-                              ? Colors.green
-                              : Colors.redAccent,
+                          child: audio.thumbnailImageUrl.isNotEmpty
+                              ? ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Image.network(
+                                    audio.thumbnailImageUrl,
+                                    fit: BoxFit.cover,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.music_note,
+                                  color: AppTheme.primaryAccent,
+                                ),
                         ),
-                      );
-                    }
-                  },
-                ),
-
-                // Option: Remove from Playlist (if inside playlist and user is playlist owner)
-                if (playlistId != null && (isPlaylistOwner ?? false))
-                  ListTile(
-                    leading: const Icon(
-                      Icons.playlist_remove,
-                      color: Colors.orangeAccent,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                audio.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              Text(
+                                audio.userName ?? 'Tune World Artist',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: Colors.grey,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    title: const Text(
-                      'Remove from Playlist',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _confirmRemoveFromPlaylist(context);
-                    },
                   ),
+                  const Divider(color: Colors.white12),
 
-                // Option: Edit Track (Owner only)
-                if (isOwner)
+                  for (final next in [true, false])
+                    ListTile(
+                      leading: Icon(next ? Icons.skip_next : Icons.queue_music),
+                      title: Text(next ? 'Play next' : 'Add to queue'),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        audioHandler.enqueue(audio, next: next);
+                      },
+                    ),
+                  // Option: Add to Playlist
                   ListTile(
                     leading: const Icon(
-                      Icons.edit_outlined,
+                      Icons.playlist_add,
                       color: AppTheme.primaryAccent,
                     ),
                     title: const Text(
-                      'Edit Track Details',
+                      'Add to Playlist',
                       style: TextStyle(color: Colors.white),
                     ),
                     onTap: () {
                       Navigator.pop(ctx);
-                      _showEditAudioDialog(context);
+                      _showAddToPlaylistDialog(context);
                     },
                   ),
 
-                // Option: Delete Track (Owner only)
-                if (isOwner)
+                  // Option: Download Track
                   ListTile(
                     leading: const Icon(
-                      Icons.delete_outline,
-                      color: Colors.redAccent,
+                      Icons.file_download_outlined,
+                      color: Colors.greenAccent,
                     ),
                     title: const Text(
-                      'Delete Track',
-                      style: TextStyle(color: Colors.redAccent),
+                      'Download Track',
+                      style: TextStyle(color: Colors.white),
                     ),
-                    onTap: () {
+                    subtitle: const Text(
+                      'Save to TuneWorld downloads',
+                      style: TextStyle(color: Colors.grey, fontSize: 11),
+                    ),
+                    onTap: () async {
                       Navigator.pop(ctx);
-                      _confirmDeleteAudio(context);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Starting download for "${audio.name}"...',
+                          ),
+                        ),
+                      );
+                      final dlProv = Provider.of<DownloadProvider>(
+                        context,
+                        listen: false,
+                      );
+                      final success = await dlProv.downloadTrack(audio);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              success
+                                  ? 'Downloaded "${audio.name}" successfully to Download/TuneWorld!'
+                                  : (dlProv.errorMessage ?? 'Download failed'),
+                            ),
+                            backgroundColor: success
+                                ? Colors.green
+                                : Colors.redAccent,
+                          ),
+                        );
+                      }
                     },
                   ),
 
-                // Option: Delete Offline Copy (In Downloaded Screen)
-                if (isDownloadedScreen && onDeleteDownloaded != null)
-                  ListTile(
-                    leading: const Icon(
-                      Icons.delete_forever,
-                      color: Colors.redAccent,
+                  // Option: Remove from Playlist (if inside playlist and user is playlist owner)
+                  if (playlistId != null && (isPlaylistOwner ?? false))
+                    ListTile(
+                      leading: const Icon(
+                        Icons.playlist_remove,
+                        color: Colors.orangeAccent,
+                      ),
+                      title: const Text(
+                        'Remove from Playlist',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _confirmRemoveFromPlaylist(context);
+                      },
                     ),
-                    title: const Text(
-                      'Remove Offline Download',
-                      style: TextStyle(color: Colors.redAccent),
+
+                  // Option: Edit Track (Owner only)
+                  if (isOwner)
+                    ListTile(
+                      leading: const Icon(
+                        Icons.edit_outlined,
+                        color: AppTheme.primaryAccent,
+                      ),
+                      title: const Text(
+                        'Edit Track Details',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _showEditAudioDialog(context);
+                      },
                     ),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      onDeleteDownloaded!();
-                    },
-                  ),
-              ],
+
+                  // Option: Delete Track (Owner only)
+                  if (isOwner)
+                    ListTile(
+                      leading: const Icon(
+                        Icons.delete_outline,
+                        color: Colors.redAccent,
+                      ),
+                      title: const Text(
+                        'Delete Track',
+                        style: TextStyle(color: Colors.redAccent),
+                      ),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _confirmDeleteAudio(context);
+                      },
+                    ),
+
+                  // Option: Delete Offline Copy (In Downloaded Screen)
+                  if (isDownloadedScreen && onDeleteDownloaded != null)
+                    ListTile(
+                      leading: const Icon(
+                        Icons.delete_forever,
+                        color: Colors.redAccent,
+                      ),
+                      title: const Text(
+                        'Remove Offline Download',
+                        style: TextStyle(color: Colors.redAccent),
+                      ),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        onDeleteDownloaded!();
+                      },
+                    ),
+                ],
+              ),
             ),
           ),
         );

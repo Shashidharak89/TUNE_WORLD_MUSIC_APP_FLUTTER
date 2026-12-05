@@ -1,3 +1,6 @@
+import '../widgets/desktop_queue.dart';
+import 'catalog_search.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -56,11 +59,11 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
+  String _feedFilter = 'All';
   bool _isMultiSelectMode = false;
   final Set<String> _selectedAudioIds = {};
 
   // Controllers & Inputs
-  final _searchController = TextEditingController();
   String _uploadVisibility = 'public';
 
   // Multi-file batch upload queue state
@@ -622,209 +625,260 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Search Bar
-                Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: TextField(
-                    controller: _searchController,
-                    style: const TextStyle(color: Colors.white),
-                    decoration: InputDecoration(
-                      hintText: 'Search songs & music...',
-                      hintStyle: const TextStyle(color: Colors.grey),
-                      prefixIcon: const Icon(
-                        Icons.search,
-                        color: AppTheme.primaryAccent,
-                      ),
-                      suffixIcon: IconButton(
-                        icon: const Icon(
-                          Icons.send,
-                          color: AppTheme.primaryAccent,
-                        ),
-                        onPressed: () {
-                          audioProv.fetchPublicAudios(
-                            page: 1,
-                            pageSize: 50,
-                            search: _searchController.text.trim(),
-                          );
-                        },
-                      ),
-                      filled: true,
-                      fillColor: AppTheme.cardBg,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 16, 16, 24),
+                  child: Text(
+                    'Home',
+                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 36),
                   ),
                 ),
-
-                // Public Playlists Horizontal Carousel
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: const [
-                      Text(
-                        'Featured Playlists',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final label in ['All', 'Songs', 'Playlists'])
+                        ChoiceChip(
+                          label: Text(label),
+                          selected: _feedFilter == label,
+                          onSelected: (_) =>
+                              setState(() => _feedFilter = label),
                         ),
-                      ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: 170,
-                  child: playlistProv.isLoadingPublic
-                      ? const Center(
-                          child: CircularProgressIndicator(
-                            color: AppTheme.primaryAccent,
+                if (_feedFilter == 'All' && audioProv.publicAudios.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            mainAxisExtent: 58,
+                            crossAxisSpacing: 8,
+                            mainAxisSpacing: 8,
+                          ),
+                      itemCount: audioProv.publicAudios.take(4).length,
+                      itemBuilder: (context, index) {
+                        final track = audioProv.publicAudios[index];
+                        return Material(
+                          color: AppTheme.cardBgLight,
+                          borderRadius: BorderRadius.circular(6),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () => widget.audioHandler.playTrack(
+                              track,
+                              queueList: audioProv.publicAudios,
+                              index: index,
+                            ),
+                            child: Row(
+                              children: [
+                                SizedBox.square(
+                                  dimension: 56,
+                                  child: track.thumbnailImageUrl.isEmpty
+                                      ? const Icon(Icons.album)
+                                      : Image.network(
+                                          track.thumbnailImageUrl,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) =>
+                                              const Icon(Icons.album),
+                                        ),
+                                ),
+                                Expanded(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                    ),
+                                    child: Text(
+                                      track.name,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                if (_feedFilter != 'Songs') ...[
+                  // Public Playlists Horizontal Carousel
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: const [
+                        Text(
+                          'Explore playlists',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 170,
+                    child: playlistProv.isLoadingPublic
+                        ? const Center(
+                            child: CircularProgressIndicator(
+                              color: AppTheme.primaryAccent,
+                            ),
+                          )
+                        : playlistProv.publicPlaylists.isEmpty
+                        ? const Center(
+                            child: Text(
+                              'No playlists found',
+                              style: TextStyle(color: Colors.grey),
+                            ),
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            scrollDirection: Axis.horizontal,
+                            itemCount: playlistProv.publicPlaylists.length,
+                            itemBuilder: (context, index) {
+                              return PlaylistCardWidget(
+                                playlist: playlistProv.publicPlaylists[index],
+                                audioHandler: widget.audioHandler,
+                              );
+                            },
+                          ),
+                  ),
+
+                  const SizedBox(height: 24),
+                ],
+                if (_feedFilter != 'Playlists') ...[
+                  // Public Songs Section
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Recently added',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                        Text(
+                          'Page ${audioProv.publicPage} of ${audioProv.publicTotalPages}',
+                          style: const TextStyle(
+                            color: Colors.grey,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+
+                  audioProv.isLoadingPublic
+                      ? const SizedBox(
+                          height: 200,
+                          child: Center(
+                            child: CircularProgressIndicator(
+                              color: AppTheme.primaryAccent,
+                            ),
                           ),
                         )
-                      : playlistProv.publicPlaylists.isEmpty
-                      ? const Center(
-                          child: Text(
-                            'No playlists found',
-                            style: TextStyle(color: Colors.grey),
+                      : audioProv.publicAudios.isEmpty
+                      ? const SizedBox(
+                          height: 150,
+                          child: Center(
+                            child: Text(
+                              'No public songs available',
+                              style: TextStyle(color: Colors.grey),
+                            ),
                           ),
                         )
                       : ListView.builder(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          scrollDirection: Axis.horizontal,
-                          itemCount: playlistProv.publicPlaylists.length,
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: audioProv.publicAudios.length,
                           itemBuilder: (context, index) {
-                            return PlaylistCardWidget(
-                              playlist: playlistProv.publicPlaylists[index],
+                            final song = audioProv.publicAudios[index];
+                            return AudioTileWidget(
+                              audio: song,
                               audioHandler: widget.audioHandler,
+                              playlistQueue: audioProv.publicAudios,
+                              index: index,
+                              onFetchMore: () =>
+                                  audioProv.loadMorePublicAudios(),
+                              isMultiSelectMode: _isMultiSelectMode,
+                              isMultiSelected: _selectedAudioIds.contains(
+                                song.id,
+                              ),
+                              onToggleSelect: () {
+                                setState(() {
+                                  if (_selectedAudioIds.contains(song.id)) {
+                                    _selectedAudioIds.remove(song.id);
+                                    if (_selectedAudioIds.isEmpty) {
+                                      _isMultiSelectMode = false;
+                                    }
+                                  } else {
+                                    _selectedAudioIds.add(song.id);
+                                  }
+                                });
+                              },
+                              onLongPress: () {
+                                setState(() {
+                                  _isMultiSelectMode = true;
+                                  _selectedAudioIds.add(song.id);
+                                });
+                              },
                             );
                           },
                         ),
-                ),
 
-                const SizedBox(height: 24),
-
-                // Public Songs Section
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Latest Songs',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                      Text(
-                        'Page ${audioProv.publicPage} of ${audioProv.publicTotalPages}',
-                        style: const TextStyle(
-                          color: Colors.grey,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-
-                audioProv.isLoadingPublic
-                    ? const SizedBox(
-                        height: 200,
-                        child: Center(
-                          child: CircularProgressIndicator(
-                            color: AppTheme.primaryAccent,
-                          ),
-                        ),
-                      )
-                    : audioProv.publicAudios.isEmpty
-                    ? const SizedBox(
-                        height: 150,
-                        child: Center(
-                          child: Text(
-                            'No public songs available',
-                            style: TextStyle(color: Colors.grey),
-                          ),
-                        ),
-                      )
-                    : ListView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: audioProv.publicAudios.length,
-                        itemBuilder: (context, index) {
-                          final song = audioProv.publicAudios[index];
-                          return AudioTileWidget(
-                            audio: song,
-                            audioHandler: widget.audioHandler,
-                            playlistQueue: audioProv.publicAudios,
-                            index: index,
-                            onFetchMore: () => audioProv.loadMorePublicAudios(),
-                            isMultiSelectMode: _isMultiSelectMode,
-                            isMultiSelected: _selectedAudioIds.contains(
-                              song.id,
-                            ),
-                            onToggleSelect: () {
-                              setState(() {
-                                if (_selectedAudioIds.contains(song.id)) {
-                                  _selectedAudioIds.remove(song.id);
-                                  if (_selectedAudioIds.isEmpty) {
-                                    _isMultiSelectMode = false;
-                                  }
-                                } else {
-                                  _selectedAudioIds.add(song.id);
-                                }
-                              });
-                            },
-                            onLongPress: () {
-                              setState(() {
-                                _isMultiSelectMode = true;
-                                _selectedAudioIds.add(song.id);
-                              });
-                            },
-                          );
-                        },
-                      ),
-
-                // View More Songs Button
-                if (audioProv.publicPage < audioProv.publicTotalPages)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Center(
-                      child: audioProv.isLoadingMorePublic
-                          ? const CircularProgressIndicator(
-                              color: AppTheme.primaryAccent,
-                            )
-                          : ElevatedButton.icon(
-                              onPressed: () => audioProv.loadMorePublicAudios(),
-                              icon: const Icon(
-                                Icons.expand_more,
-                                color: Colors.black,
-                              ),
-                              label: const Text(
-                                'View More Songs',
-                                style: TextStyle(
+                  // View More Songs Button
+                  if (audioProv.publicPage < audioProv.publicTotalPages)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Center(
+                        child: audioProv.isLoadingMorePublic
+                            ? const CircularProgressIndicator(
+                                color: AppTheme.primaryAccent,
+                              )
+                            : ElevatedButton.icon(
+                                onPressed: () =>
+                                    audioProv.loadMorePublicAudios(),
+                                icon: const Icon(
+                                  Icons.expand_more,
                                   color: Colors.black,
-                                  fontWeight: FontWeight.bold,
+                                ),
+                                label: const Text(
+                                  'View More Songs',
+                                  style: TextStyle(
+                                    color: Colors.black,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppTheme.primaryAccent,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 24,
+                                    vertical: 12,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
                                 ),
                               ),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppTheme.primaryAccent,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 24,
-                                  vertical: 12,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                              ),
-                            ),
+                      ),
                     ),
-                  ),
-
+                ],
                 SizedBox(height: _isMultiSelectMode ? 160 : 80),
               ],
             ),
@@ -1815,6 +1869,46 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final auth = Provider.of<AuthProvider>(context);
 
+    final wide = MediaQuery.sizeOf(context).width >= 800;
+    final destination = _currentIndex == 0
+        ? 0
+        : _currentIndex == 5
+        ? 1
+        : 2;
+    const destinations = [
+      NavigationDestination(
+        icon: Icon(Icons.home_outlined),
+        selectedIcon: Icon(Icons.home),
+        label: 'Home',
+      ),
+      NavigationDestination(icon: Icon(Icons.search), label: 'Search'),
+      NavigationDestination(
+        icon: Icon(Icons.library_music_outlined),
+        selectedIcon: Icon(Icons.library_music),
+        label: 'Your Library',
+      ),
+    ];
+    void select(int index) {
+      setState(() {
+        _currentIndex = index;
+        _isMultiSelectMode = false;
+        _selectedAudioIds.clear();
+      });
+      if (auth.isLoggedIn && index == 1)
+        context.read<PlaylistProvider>().fetchMyPlaylists(
+          token: auth.token!,
+          page: 1,
+          pageSize: 50,
+        );
+      if (auth.isLoggedIn && index == 3)
+        context.read<AudioProvider>().fetchMyAudios(
+          token: auth.token!,
+          page: 1,
+          pageSize: 50,
+        );
+    }
+
+    void navigate(int index) => select([0, 5, 1][index]);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, dynamic result) async {
@@ -1827,6 +1921,10 @@ class _HomeScreenState extends State<HomeScreen> {
           return;
         }
 
+        if (_currentIndex != 0) {
+          select(0);
+          return;
+        }
         final shouldExit = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -1970,103 +2068,156 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                 ],
               ),
-        body: Stack(
+        body: Row(
           children: [
-            IndexedStack(
-              index: _currentIndex,
-              children: [
-                _buildDiscoverTab(),
-                _buildPlaylistsTab(),
-                DownloadsScreen(audioHandler: widget.audioHandler),
-                _buildUploadTab(),
-                _buildProfileTab(),
-              ],
-            ),
-            if (_isMultiSelectMode)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 65,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppTheme.cardBg,
-                    border: const Border(
-                      top: BorderSide(color: Colors.white12),
+            if (wide)
+              NavigationRail(
+                extended: MediaQuery.sizeOf(context).width >= 1024,
+                selectedIndex: destination,
+                onDestinationSelected: navigate,
+                destinations: [
+                  for (final d in destinations)
+                    NavigationRailDestination(
+                      icon: d.icon,
+                      selectedIcon: d.selectedIcon,
+                      label: Text(d.label),
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.5),
-                        blurRadius: 10,
-                        offset: const Offset(0, -2),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: _selectedAudioIds.isEmpty
-                              ? null
-                              : () => _showBulkAddToPlaylistDialog(
-                                  _selectedAudioIds.toList(),
-                                ),
-                          icon: const Icon(
-                            Icons.playlist_add,
-                            color: Colors.black,
-                          ),
-                          label: const Text(
-                            'Add to Playlist',
-                            style: TextStyle(
-                              color: Colors.black,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.primaryAccent,
-                          ),
-                        ),
-                      ),
-                      if (auth.isLoggedIn) ...[
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            onPressed: _selectedAudioIds.isEmpty
-                                ? null
-                                : () => _confirmBulkDelete(
-                                    _selectedAudioIds.toList(),
-                                  ),
-                            icon: const Icon(
-                              Icons.delete_outline,
-                              color: Colors.white,
-                            ),
-                            label: const Text(
-                              'Bulk Delete',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
+                ],
+              ),
+            Expanded(
+              child: Column(
+                children: [
+                  if (destination == 2)
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final entry in {
+                            1: 'Playlists',
+                            3: 'Uploads',
+                            2: 'Downloads',
+                            4: 'Profile',
+                          }.entries)
+                            Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: ChoiceChip(
+                                label: Text(entry.value),
+                                selected: _currentIndex == entry.key,
+                                onSelected: (_) => select(entry.key),
                               ),
                             ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.redAccent,
+                        ],
+                      ),
+                    ),
+                  Expanded(
+                    child: Stack(
+                      children: [
+                        IndexedStack(
+                          index: _currentIndex,
+                          children: [
+                            _buildDiscoverTab(),
+                            _buildPlaylistsTab(),
+                            DownloadsScreen(audioHandler: widget.audioHandler),
+                            _buildUploadTab(),
+                            _buildProfileTab(),
+                            CatalogSearch(handler: widget.audioHandler),
+                          ],
+                        ),
+                        if (_isMultiSelectMode)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 65,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppTheme.cardBg,
+                                border: const Border(
+                                  top: BorderSide(color: Colors.white12),
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.5),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, -2),
+                                  ),
+                                ],
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: ElevatedButton.icon(
+                                      onPressed: _selectedAudioIds.isEmpty
+                                          ? null
+                                          : () => _showBulkAddToPlaylistDialog(
+                                              _selectedAudioIds.toList(),
+                                            ),
+                                      icon: const Icon(
+                                        Icons.playlist_add,
+                                        color: Colors.black,
+                                      ),
+                                      label: const Text(
+                                        'Add to Playlist',
+                                        style: TextStyle(
+                                          color: Colors.black,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: AppTheme.primaryAccent,
+                                      ),
+                                    ),
+                                  ),
+                                  if (auth.isLoggedIn) ...[
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: ElevatedButton.icon(
+                                        onPressed: _selectedAudioIds.isEmpty
+                                            ? null
+                                            : () => _confirmBulkDelete(
+                                                _selectedAudioIds.toList(),
+                                              ),
+                                        icon: const Icon(
+                                          Icons.delete_outline,
+                                          color: Colors.white,
+                                        ),
+                                        label: const Text(
+                                          'Bulk Delete',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: Colors.redAccent,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ),
+                          ),
+                        // Floating Mini Player Widget at the bottom
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: MiniPlayerWidget(
+                            audioHandler: widget.audioHandler,
                           ),
                         ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
-            // Floating Mini Player Widget at the bottom
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: MiniPlayerWidget(audioHandler: widget.audioHandler),
             ),
+            if (MediaQuery.sizeOf(context).width >= 1160)
+              DesktopQueue(handler: widget.audioHandler),
           ],
         ),
         floatingActionButton:
@@ -2084,52 +2235,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               )
             : null,
-        bottomNavigationBar: BottomNavigationBar(
-          currentIndex: _currentIndex,
-          onTap: (idx) {
-            setState(() {
-              _currentIndex = idx;
-              if (_isMultiSelectMode) {
-                _isMultiSelectMode = false;
-                _selectedAudioIds.clear();
-              }
-            });
-            if (idx == 1 && auth.isLoggedIn) {
-              Provider.of<PlaylistProvider>(
-                context,
-                listen: false,
-              ).fetchMyPlaylists(token: auth.token!, page: 1, pageSize: 50);
-            }
-            if (idx == 3 && auth.isLoggedIn) {
-              Provider.of<AudioProvider>(
-                context,
-                listen: false,
-              ).fetchMyAudios(token: auth.token!, page: 1, pageSize: 50);
-            }
-          },
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.explore_rounded),
-              label: 'Discover',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.queue_music_rounded),
-              label: 'Playlists',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.download_rounded),
-              label: 'Downloads',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.cloud_upload_rounded),
-              label: 'Upload',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.person_rounded),
-              label: 'Profile',
-            ),
-          ],
-        ),
+        bottomNavigationBar: wide
+            ? null
+            : NavigationBar(
+                selectedIndex: destination,
+                onDestinationSelected: navigate,
+                destinations: destinations,
+              ),
       ),
     );
   }
