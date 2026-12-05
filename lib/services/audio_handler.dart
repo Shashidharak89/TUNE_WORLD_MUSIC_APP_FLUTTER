@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'recent_activity.dart';
 import 'dart:ui' show Color;
 
 import 'package:audio_service/audio_service.dart';
@@ -240,6 +241,7 @@ class TuneWorldAudioHandler extends BaseAudioHandler
       } else {
         await _player.setFilePath(url);
       }
+      RecentActivity.instance.record('songs', currentAudio.toJson());
       await _player.play();
     } catch (e) {
       print('Audio playback error: $e');
@@ -286,6 +288,33 @@ class TuneWorldAudioHandler extends BaseAudioHandler
     }
   }
 
+  int? _shufflePreview;
+
+  int? previewIndex(bool next) {
+    if (_playlist.isEmpty) return null;
+    if (!next) {
+      if (_isShuffle && _shuffleHistory.length > 1) {
+        return _shuffleHistory[_shuffleHistory.length - 2];
+      }
+      return (_currentIndex - 1) % _playlist.length;
+    }
+    if (!_isShuffle) {
+      if (_currentIndex == _playlist.length - 1 && onFetchMore != null) return null;
+      return (_currentIndex + 1) % _playlist.length;
+    }
+    final candidates = [for (var i = 0; i < _playlist.length; i++)
+      if (i != _currentIndex && !_playedIndices.contains(i)) i];
+    if (candidates.isEmpty && onFetchMore != null) return null;
+    if (candidates.isEmpty) {
+      candidates.addAll([for (var i = 0; i < _playlist.length; i++)
+        if (i != _currentIndex || _playlist.length == 1) i]);
+    }
+    if (!candidates.contains(_shufflePreview)) {
+      _shufflePreview = candidates[Random().nextInt(candidates.length)];
+    }
+    return _shufflePreview;
+  }
+
   @override
   Future<void> skipToNext() async {
     if (_playlist.isEmpty) return;
@@ -303,7 +332,8 @@ class TuneWorldAudioHandler extends BaseAudioHandler
 
       if (unplayed.isNotEmpty) {
         unplayed.shuffle(Random());
-        final nextIdx = unplayed.first;
+        final nextIdx = unplayed.contains(_shufflePreview) ? _shufflePreview! : unplayed.first;
+        _shufflePreview = null;
         _currentIndex = nextIdx;
         _playedIndices.add(_currentIndex);
         _shuffleHistory.add(_currentIndex);
@@ -348,7 +378,8 @@ class TuneWorldAudioHandler extends BaseAudioHandler
           allIndices.remove(_currentIndex);
         }
         allIndices.shuffle(Random());
-        _currentIndex = allIndices.first;
+        _currentIndex = allIndices.contains(_shufflePreview) ? _shufflePreview! : allIndices.first;
+        _shufflePreview = null;
         _playedIndices.add(_currentIndex);
         _shuffleHistory.add(_currentIndex);
         await playTrack(

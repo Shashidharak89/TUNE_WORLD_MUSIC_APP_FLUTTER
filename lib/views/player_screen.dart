@@ -8,10 +8,25 @@ import 'package:audio_service/audio_service.dart';
 import '../services/audio_handler.dart';
 import '../theme/app_theme.dart';
 
-class PlayerScreen extends StatelessWidget {
+class PlayerScreen extends StatefulWidget {
   final TuneWorldAudioHandler audioHandler;
 
   const PlayerScreen({super.key, required this.audioHandler});
+
+  @override
+  State<PlayerScreen> createState() => _PlayerScreenState();
+}
+
+class _PlayerScreenState extends State<PlayerScreen> {
+  TuneWorldAudioHandler get audioHandler => widget.audioHandler;
+  final pages = PageController(initialPage: 1);
+  bool settling = false;
+
+  @override
+  void dispose() {
+    pages.dispose();
+    super.dispose();
+  }
 
   String _formatDuration(Duration d) {
     final minutes = d.inMinutes.remainder(60).toString().padLeft(2, '0');
@@ -84,14 +99,6 @@ class PlayerScreen extends StatelessWidget {
       ),
       body: GestureDetector(
         behavior: HitTestBehavior.translucent,
-        onHorizontalDragEnd: (details) {
-          final velocity = details.primaryVelocity ?? 0;
-          if (velocity < -350) {
-            audioHandler.skipToNext();
-          } else if (velocity > 350) {
-            audioHandler.skipToPrevious();
-          }
-        },
         onVerticalDragEnd: (details) {
           if ((details.primaryVelocity ?? 0) > 450) {
             Navigator.of(context).maybePop();
@@ -111,240 +118,298 @@ class PlayerScreen extends StatelessWidget {
               );
             }
 
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                if (mediaItem.artUri != null)
-                  Image.network(
-                    mediaItem.artUri.toString(),
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) =>
-                        const ColoredBox(color: AppTheme.cardBg),
-                  ),
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.black54,
-                        Colors.transparent,
-                        Colors.black87,
-                        Colors.black,
-                      ],
-                      stops: [0, .35, .78, 1],
-                    ),
-                  ),
-                ),
-                SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      18,
-                      kToolbarHeight,
-                      18,
-                      18,
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
+            return NotificationListener<ScrollEndNotification>(
+              onNotification: (event) {
+                if (event.depth != 0 || settling || !pages.hasClients)
+                  return false;
+                final page = pages.page!.round();
+                if (page == 1) return false;
+                settling = true;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!mounted || !pages.hasClients) return;
+                  if (page == 2) {
+                    audioHandler.skipToNext();
+                  } else {
+                    audioHandler.skipToPrevious();
+                  }
+                  pages.jumpToPage(1);
+                  settling = false;
+                });
+                return false;
+              },
+              child: PageView.builder(
+                controller: pages,
+                itemCount: 3,
+                itemBuilder: (context, page) {
+                  final index = page == 1
+                      ? null
+                      : audioHandler.previewIndex(page == 2);
+                  final queue = audioHandler.queue.value;
+                  final track = page == 1
+                      ? mediaItem
+                      : index != null && index < queue.length
+                      ? queue[index]
+                      : null;
+                  if (track == null)
+                    return const Center(child: Icon(Icons.music_note));
+                  return IgnorePointer(
+                    ignoring: page != 1,
+                    child: Stack(
+                      fit: StackFit.expand,
                       children: [
-                        // Title & Artist
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              mediaItem.title,
-                              textAlign: TextAlign.left,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              mediaItem.artist ?? 'Tune World Artist',
-                              style: const TextStyle(
-                                fontSize: 16,
-                                color: Colors.white60,
-                              ),
-                            ),
-                          ],
-                        ),
-
-                        // Progress Bar & Duration Timers
-                        StreamBuilder<Duration>(
-                          stream: audioHandler.player.positionStream,
-                          builder: (context, stateSnap) {
-                            final position = stateSnap.data ?? Duration.zero;
-                            final totalDuration =
-                                mediaItem.duration ?? Duration.zero;
-
-                            double maxVal = totalDuration.inMilliseconds
-                                .toDouble();
-                            double currentVal = position.inMilliseconds
-                                .toDouble();
-
-                            if (currentVal > maxVal) currentVal = maxVal;
-                            if (maxVal <= 0) maxVal = 1.0;
-
-                            return Column(
-                              children: [
-                                SliderTheme(
-                                  data: SliderTheme.of(context).copyWith(
-                                    activeTrackColor: AppTheme.primaryAccent,
-                                    inactiveTrackColor: Colors.white12,
-                                    thumbColor: AppTheme.primaryAccent,
-                                    overlayColor: AppTheme.primaryAccent
-                                        .withOpacity(0.2),
-                                    trackHeight: 4,
-                                  ),
-                                  child: Slider(
-                                    value: currentVal.clamp(0.0, maxVal),
-                                    min: 0.0,
-                                    max: maxVal,
-                                    onChanged: (val) {
-                                      audioHandler.seek(
-                                        Duration(milliseconds: val.toInt()),
-                                      );
-                                    },
-                                  ),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        _formatDuration(position),
-                                        style: const TextStyle(
-                                          color: Colors.grey,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                      Text(
-                                        _formatDuration(totalDuration),
-                                        style: const TextStyle(
-                                          color: Colors.grey,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                        if (track.artUri != null)
+                          Image.network(
+                            track.artUri.toString(),
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) =>
+                                const ColoredBox(color: AppTheme.cardBg),
+                          ),
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.black54,
+                                Colors.transparent,
+                                Colors.black87,
+                                Colors.black,
                               ],
-                            );
-                          },
+                              stops: [0, .35, .78, 1],
+                            ),
+                          ),
                         ),
-
-                        // Playback Control Buttons (Shuffle & Order Modes)
-                        StreamBuilder<PlaybackState>(
-                          stream: audioHandler.playbackState,
-                          builder: (context, stateSnap) {
-                            final playing = stateSnap.data?.playing ?? false;
-                            final isShuffle =
-                                stateSnap.data?.shuffleMode ==
-                                AudioServiceShuffleMode.all;
-
-                            return Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        SafeArea(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              18,
+                              kToolbarHeight,
+                              18,
+                              18,
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
                               children: [
-                                // Shuffle Mode Toggle
-                                IconButton(
-                                  iconSize: 28,
-                                  icon: Icon(
-                                    Icons.shuffle_rounded,
-                                    color: isShuffle
-                                        ? AppTheme.primaryAccent
-                                        : Colors.white38,
-                                  ),
-                                  onPressed: () {
-                                    audioHandler.toggleShuffle();
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          !isShuffle
-                                              ? 'Random Shuffle Mode Enabled (Tracks played status)'
-                                              : 'Sequential Order Mode Enabled',
-                                        ),
-                                        duration: const Duration(seconds: 1),
+                                // Title & Artist
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      track.title,
+                                      textAlign: TextAlign.left,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.white,
                                       ),
-                                    );
-                                  },
-                                ),
-                                // Previous Track
-                                IconButton(
-                                  iconSize: 40,
-                                  icon: const Icon(
-                                    Icons.skip_previous_rounded,
-                                    color: Colors.white,
-                                  ),
-                                  onPressed: () =>
-                                      audioHandler.skipToPrevious(),
-                                ),
-                                // Play / Pause
-                                Container(
-                                  decoration: const BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    gradient: AppTheme.primaryGradient,
-                                  ),
-                                  child: IconButton(
-                                    iconSize: 48,
-                                    icon: Icon(
-                                      playing
-                                          ? Icons.pause_rounded
-                                          : Icons.play_arrow_rounded,
-                                      color: Colors.black,
                                     ),
-                                    onPressed: () {
-                                      if (playing) {
-                                        audioHandler.pause();
-                                      } else {
-                                        audioHandler.play();
-                                      }
-                                    },
-                                  ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      track.artist ?? 'Tune World Artist',
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        color: Colors.white60,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                // Next Track
-                                IconButton(
-                                  iconSize: 40,
-                                  icon: const Icon(
-                                    Icons.skip_next_rounded,
-                                    color: Colors.white,
-                                  ),
-                                  onPressed: () => audioHandler.skipToNext(),
+
+                                // Progress Bar & Duration Timers
+                                StreamBuilder<Duration>(
+                                  stream: audioHandler.player.positionStream,
+                                  builder: (context, stateSnap) {
+                                    final position =
+                                        stateSnap.data ?? Duration.zero;
+                                    final totalDuration =
+                                        track.duration ?? Duration.zero;
+
+                                    double maxVal = totalDuration.inMilliseconds
+                                        .toDouble();
+                                    double currentVal = position.inMilliseconds
+                                        .toDouble();
+
+                                    if (currentVal > maxVal)
+                                      currentVal = maxVal;
+                                    if (maxVal <= 0) maxVal = 1.0;
+
+                                    return Column(
+                                      children: [
+                                        SliderTheme(
+                                          data: SliderTheme.of(context)
+                                              .copyWith(
+                                                activeTrackColor:
+                                                    AppTheme.primaryAccent,
+                                                inactiveTrackColor:
+                                                    Colors.white12,
+                                                thumbColor:
+                                                    AppTheme.primaryAccent,
+                                                overlayColor: AppTheme
+                                                    .primaryAccent
+                                                    .withOpacity(0.2),
+                                                trackHeight: 4,
+                                              ),
+                                          child: Slider(
+                                            value: currentVal.clamp(
+                                              0.0,
+                                              maxVal,
+                                            ),
+                                            min: 0.0,
+                                            max: maxVal,
+                                            onChanged: (val) {
+                                              audioHandler.seek(
+                                                Duration(
+                                                  milliseconds: val.toInt(),
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                        ),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                          ),
+                                          child: Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              Text(
+                                                _formatDuration(position),
+                                                style: const TextStyle(
+                                                  color: Colors.grey,
+                                                  fontSize: 12,
+                                                ),
+                                              ),
+                                              Text(
+                                                _formatDuration(totalDuration),
+                                                style: const TextStyle(
+                                                  color: Colors.grey,
+                                                  fontSize: 12,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  },
                                 ),
-                                // Order / Repeat Mode Indicator
-                                IconButton(
-                                  iconSize: 28,
-                                  icon: Icon(
-                                    Icons.repeat_one,
-                                    color: isShuffle
-                                        ? AppTheme.primaryAccent
-                                        : Colors.white70,
-                                  ),
-                                  onPressed: () {
-                                    audioHandler.player.setLoopMode(
-                                      audioHandler.player.loopMode ==
-                                              LoopMode.one
-                                          ? LoopMode.off
-                                          : LoopMode.one,
+
+                                // Playback Control Buttons (Shuffle & Order Modes)
+                                StreamBuilder<PlaybackState>(
+                                  stream: audioHandler.playbackState,
+                                  builder: (context, stateSnap) {
+                                    final playing =
+                                        stateSnap.data?.playing ?? false;
+                                    final isShuffle =
+                                        stateSnap.data?.shuffleMode ==
+                                        AudioServiceShuffleMode.all;
+
+                                    return Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceEvenly,
+                                      children: [
+                                        // Shuffle Mode Toggle
+                                        IconButton(
+                                          iconSize: 28,
+                                          icon: Icon(
+                                            Icons.shuffle_rounded,
+                                            color: isShuffle
+                                                ? AppTheme.primaryAccent
+                                                : Colors.white38,
+                                          ),
+                                          onPressed: () {
+                                            audioHandler.toggleShuffle();
+                                            ScaffoldMessenger.of(context)
+                                                .showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(
+                                                      !isShuffle
+                                                          ? 'Random Shuffle Mode Enabled (Tracks played status)'
+                                                          : 'Sequential Order Mode Enabled',
+                                                    ),
+                                                    duration: const Duration(
+                                                      seconds: 1,
+                                                    ),
+                                                  ),
+                                                );
+                                          },
+                                        ),
+                                        // Previous Track
+                                        IconButton(
+                                          iconSize: 40,
+                                          icon: const Icon(
+                                            Icons.skip_previous_rounded,
+                                            color: Colors.white,
+                                          ),
+                                          onPressed: () =>
+                                              audioHandler.skipToPrevious(),
+                                        ),
+                                        // Play / Pause
+                                        Container(
+                                          decoration: const BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            gradient: AppTheme.primaryGradient,
+                                          ),
+                                          child: IconButton(
+                                            iconSize: 48,
+                                            icon: Icon(
+                                              playing
+                                                  ? Icons.pause_rounded
+                                                  : Icons.play_arrow_rounded,
+                                              color: Colors.black,
+                                            ),
+                                            onPressed: () {
+                                              if (playing) {
+                                                audioHandler.pause();
+                                              } else {
+                                                audioHandler.play();
+                                              }
+                                            },
+                                          ),
+                                        ),
+                                        // Next Track
+                                        IconButton(
+                                          iconSize: 40,
+                                          icon: const Icon(
+                                            Icons.skip_next_rounded,
+                                            color: Colors.white,
+                                          ),
+                                          onPressed: () =>
+                                              audioHandler.skipToNext(),
+                                        ),
+                                        // Order / Repeat Mode Indicator
+                                        IconButton(
+                                          iconSize: 28,
+                                          icon: Icon(
+                                            Icons.repeat_one,
+                                            color: isShuffle
+                                                ? AppTheme.primaryAccent
+                                                : Colors.white70,
+                                          ),
+                                          onPressed: () {
+                                            audioHandler.player.setLoopMode(
+                                              audioHandler.player.loopMode ==
+                                                      LoopMode.one
+                                                  ? LoopMode.off
+                                                  : LoopMode.one,
+                                            );
+                                          },
+                                        ),
+                                      ],
                                     );
                                   },
                                 ),
                               ],
-                            );
-                          },
+                            ),
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                ),
-              ],
+                  );
+                },
+              ),
             );
           },
         ),

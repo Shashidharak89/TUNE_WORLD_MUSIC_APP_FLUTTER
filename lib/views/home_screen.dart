@@ -12,6 +12,7 @@ import '../providers/auth_provider.dart';
 import '../providers/audio_provider.dart';
 import '../providers/playlist_provider.dart';
 import '../services/audio_handler.dart';
+import '../services/recent_activity.dart';
 import '../services/file_picker_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/audio_tile_widget.dart';
@@ -640,67 +641,38 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                 ),
-                if (_feedFilter == 'All' && audioProv.publicAudios.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            mainAxisExtent: 58,
-                            crossAxisSpacing: 8,
-                            mainAxisSpacing: 8,
-                          ),
-                      itemCount: audioProv.publicAudios.take(8).length,
-                      itemBuilder: (context, index) {
-                        final track = audioProv.publicAudios[index];
-                        return Material(
-                          color: AppTheme.cardBgLight,
-                          borderRadius: BorderRadius.circular(6),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: () => widget.audioHandler.playTrack(
-                              track,
-                              queueList: audioProv.publicAudios,
-                              index: index,
-                            ),
-                            child: Row(
-                              children: [
-                                SizedBox.square(
-                                  dimension: 56,
-                                  child: track.thumbnailImageUrl.isEmpty
-                                      ? const Icon(Icons.album)
-                                      : Image.network(
-                                          track.thumbnailImageUrl,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, __, ___) =>
-                                              const Icon(Icons.album),
-                                        ),
-                                ),
-                                Expanded(
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                    ),
-                                    child: Text(
-                                      track.name,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
+                ListenableBuilder(
+                  listenable: RecentActivity.instance,
+                  builder: (context, _) {
+                    final history = RecentActivity.instance;
+                    final songs = history.songs;
+                    final lists = history.playlists;
+                    Widget section(String title, List<Widget> tiles) => Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(title, style: Theme.of(context).textTheme.titleLarge),
+                        const SizedBox(height: 8),
+                        GridView.count(crossAxisCount: 2, mainAxisSpacing: 8, crossAxisSpacing: 8,
+                          mainAxisExtent: 60, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), children: tiles),
+                      ]),
+                    );
+                    Widget tile(String name, String image, IconData icon, VoidCallback open) => Material(
+                      color: AppTheme.cardBgLight, borderRadius: BorderRadius.circular(8), clipBehavior: Clip.antiAlias,
+                      child: InkWell(onTap: open, child: Row(children: [
+                        SizedBox.square(dimension: 54, child: image.isEmpty ? Icon(icon) : Image.network(image, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(icon))),
+                        Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis))),
+                      ])),
+                    );
+                    return Column(children: [
+                      if (_feedFilter != 'Playlists' && songs.isNotEmpty)
+                        section('Recently played', [for (final (i, song) in songs.indexed)
+                          tile(song.name, song.thumbnailImageUrl, Icons.album, () => widget.audioHandler.playTrack(song, queueList: songs, index: i))]),
+                      if (_feedFilter != 'Songs' && lists.isNotEmpty)
+                        section('Recently opened playlists', [for (final list in lists)
+                          tile(list.name, list.imageUrl, Icons.queue_music, () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlaylistDetailsScreen(playlistId: list.id, audioHandler: widget.audioHandler))))]),
+                    ]);
+                  },
+                ),
                 if (_feedFilter != 'Songs') ...[
                   // Public Playlists Horizontal Carousel
                   Padding(

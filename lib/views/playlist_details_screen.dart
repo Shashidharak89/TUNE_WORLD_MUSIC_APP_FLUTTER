@@ -8,6 +8,7 @@ import '../models/playlist_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/playlist_provider.dart';
 import '../services/audio_handler.dart';
+import '../services/recent_activity.dart';
 import '../services/file_picker_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/audio_tile_widget.dart';
@@ -190,7 +191,12 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
       page: page,
       pageSize: 50,
       search: _searchController.text.trim(),
-    );
+    ).then((_) {
+      final playlist = playlistProv.currentPlaylist;
+      if (mounted && playlist?.id == widget.playlistId && playlistProv.errorMessage == null) {
+        RecentActivity.instance.record('playlists', playlist!.toJson());
+      }
+    });
   }
 
   void _playPlaylist() {
