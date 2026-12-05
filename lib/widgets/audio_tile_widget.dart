@@ -283,7 +283,9 @@ class AudioTileWidget extends StatelessWidget {
       return;
     }
 
-    playlistProv.fetchMyPlaylists(token: auth.token!, page: 1, pageSize: 50);
+    final messenger = ScaffoldMessenger.of(context);
+    final uid = auth.token!;
+    playlistProv.fetchMyPlaylists(token: auth.token!, page: 1, pageSize: 100, search: '');
 
     showModalBottomSheet(
       context: context,
@@ -305,6 +307,9 @@ class AudioTileWidget extends StatelessWidget {
               );
             }
 
+            if (pProv.myPlaylists.isEmpty && pProv.errorMessage != null) {
+              return Padding(padding: const EdgeInsets.all(24), child: Text(pProv.errorMessage!));
+            }
             if (pProv.myPlaylists.isEmpty) {
               return Padding(
                 padding: const EdgeInsets.all(24.0),
@@ -347,8 +352,11 @@ class AudioTileWidget extends StatelessWidget {
                   Flexible(
                     child: ListView.builder(
                       shrinkWrap: true,
-                      itemCount: pProv.myPlaylists.length,
+                      itemCount: pProv.myPlaylists.length + (pProv.myPage < pProv.myTotalPages ? 1 : 0),
                       itemBuilder: (context, index) {
+                        if (index == pProv.myPlaylists.length) {
+                          return TextButton(onPressed: pProv.isLoadingMoreMy ? null : () => pProv.loadMoreMyPlaylists(uid), child: const Text('More playlists'));
+                        }
                         final pl = pProv.myPlaylists[index];
                         return ListTile(
                           leading: Container(
@@ -378,23 +386,20 @@ class AudioTileWidget extends StatelessWidget {
                           ),
                           onTap: () async {
                             Navigator.pop(ctx);
-                            final success = await pProv.addAudioToPlaylist(
-                              token: auth.token!,
-                              playlistId: pl.id,
-                              audioId: audio.id,
+                            final progress = messenger.showSnackBar(const SnackBar(
+                              duration: Duration(days: 1),
+                              content: Row(children: [SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)), SizedBox(width: 12), Text('Adding song…')]),
+                            ));
+                            final added = await pProv.addAudioToPlaylist(
+                              token: uid, playlistId: pl.id, audioId: audio.id,
                             );
-
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    success
-                                        ? 'Added to playlist successfully!'
-                                        : (pProv.errorMessage ??
-                                              'Failed to add to playlist'),
-                                  ),
-                                ),
-                              );
+                            progress.close();
+                            if (messenger.mounted) {
+                              messenger.showSnackBar(SnackBar(content: Text(switch (added) {
+                                true => 'Added to "${pl.name}"',
+                                false => 'Already in "${pl.name}"',
+                                null => pProv.errorMessage ?? 'Could not add song. Please retry.',
+                              })));
                             }
                           },
                         );

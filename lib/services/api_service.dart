@@ -369,25 +369,43 @@ class ApiService {
     );
   }
 
-  static Future<void> addAudioToPlaylist({
+  static Future<bool> addAudioToPlaylist({
     required String token,
     required String playlistId,
     required String audioId,
   }) async {
-    _uid(token);
+    final uid = _uid(token);
+    for (final id in [playlistId, audioId]) {
+      if (id.isEmpty || id.contains('/')) throw ArgumentError('Invalid playlist or song ID.');
+    }
     final playlist = await _db.collection('playlists').doc(playlistId).get();
-    final audio = await _db.collection('audios').doc(audioId).get();
-    if (!playlist.exists || !audio.exists)
-      throw StateError('Playlist or audio was not found.');
-    final ref = _db.collection('audioPlaylists').doc('${playlistId}__$audioId');
-    if ((await ref.get()).exists) return;
+    if (!playlist.exists || playlist.data()?['userId'] != uid) {
+      throw StateError('Select a playlist you own.');
+    }
+    final links = _db.collection('audioPlaylists');
+    final membership = links.where('playlistId', isEqualTo: playlistId)
+        .where('audioId', isEqualTo: audioId).limit(1);
+    const server = GetOptions(source: Source.server);
+    if ((await membership.get(server)).docs.isNotEmpty) return false;
+    final audio = await _db.collection('audios').doc(audioId).get(server);
+    if (!audio.exists) throw StateError('Song no longer exists.');
     final position = await _nextPlaylistPosition(playlistId);
-    await ref.set({
-      'playlistId': playlistId,
-      'audioId': audioId,
-      'createdAt': FieldValue.serverTimestamp(),
-      'position': position,
-    });
+    try {
+      await _db.runTransaction((transaction) async {
+        final current = await transaction.get(playlist.reference);
+        if (current.data()?['userId'] != uid) throw StateError('Playlist ownership changed.');
+        transaction.set(links.doc('${playlistId}__$audioId'), {
+        'playlistId': playlistId, 'audioId': audioId,
+        'createdAt': FieldValue.serverTimestamp(), 'position': position,
+        });
+      });
+    } on FirebaseException catch (error) {
+      // A competing insert wins at the same ID. Rules forbid replacing createdAt.
+      if (error.code == 'permission-denied' &&
+          (await membership.get(server)).docs.isNotEmpty) return false;
+      rethrow;
+    }
+    return true;
   }
 
   static Future<int> _nextPlaylistPosition(String playlistId) async {
@@ -600,11 +618,11 @@ class ApiService {
     required String audioId,
   }) async {
     _uid(token);
-    final ref = _db
-        .collection('audioPlaylists')
-        .doc('${playlistId}__$audioId');
-    // Make retries idempotent; Firestore evaluates delete rules against
-    // resource.data, which is unavailable when the association is absent.
-    if ((await ref.get()).exists) await ref.delete();
+    final matches = await _db.collection('audioPlaylists')
+        .where('playlistId', isEqualTo: playlistId)
+        .where('audioId', isEqualTo: audioId).get(const GetOptions(source: Source.server));
+    for (final link in matches.docs) {
+      await link.reference.delete();
+    }
   }
 }

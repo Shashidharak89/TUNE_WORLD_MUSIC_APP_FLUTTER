@@ -31,6 +31,8 @@ class PlaylistProvider extends ChangeNotifier {
   List<AudioModel> _currentPlaylistAudios = [];
   int _detailsPage = 1;
   int _detailsTotalPages = 1;
+  int _songCount = 0;
+  int get songCount => _songCount;
 
   List<PlaylistModel> get publicPlaylists => _publicPlaylists;
   List<PlaylistModel> get myPlaylists => _myPlaylists;
@@ -242,23 +244,26 @@ class PlaylistProvider extends ChangeNotifier {
   }
 
   // Add Audio to Playlist
-  Future<bool> addAudioToPlaylist({
+  Future<bool?> addAudioToPlaylist({
     required String token,
     required String playlistId,
     required String audioId,
   }) async {
     _errorMessage = null;
     try {
-      await ApiService.addAudioToPlaylist(
+      final added = await ApiService.addAudioToPlaylist(
         token: token,
         playlistId: playlistId,
         audioId: audioId,
       );
-      return true;
+      if (_currentPlaylist?.id == playlistId) {
+        await fetchPlaylistDetails(token: token, playlistId: playlistId);
+      }
+      return added;
     } catch (e) {
       _errorMessage = e.toString().replaceAll('Exception: ', '');
       notifyListeners();
-      return false;
+      return null;
     }
   }
 
@@ -310,6 +315,7 @@ class PlaylistProvider extends ChangeNotifier {
           listData.map((e) => AudioModel.fromJson(e)).toList();
 
       if (res['pagination'] != null) {
+        _songCount = res['pagination']['totalItems'] ?? listData.length;
         _detailsPage = res['pagination']['page'] ?? 1;
         _detailsTotalPages = res['pagination']['totalPages'] ?? 1;
       }
@@ -455,6 +461,7 @@ class PlaylistProvider extends ChangeNotifier {
       );
 
       if (_currentPlaylist?.id == playlistId) {
+        if (_currentPlaylistAudios.any((a) => a.id == audioId)) _songCount--;
         _currentPlaylistAudios.removeWhere((a) => a.id == audioId);
       }
       notifyListeners();

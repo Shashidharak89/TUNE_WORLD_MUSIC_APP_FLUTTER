@@ -9,6 +9,8 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   collection,
+  disableNetwork,
+  getDocsFromServer,
   deleteDoc,
   doc,
   getDoc,
@@ -210,4 +212,37 @@ test('legacy account mappings are inaccessible to clients', async () => {
   const db = env.authenticatedContext('alice').firestore();
   await assertFails(getDoc(doc(db, 'legacyAccountMappings/legacy-alice')));
   await assertFails(getDocs(query(collection(db, 'legacyAccountMappings'), where('firebaseUid', '==', 'alice'))));
+});
+
+test('membership lookup works before creation and persists across clients', async () => {
+  const db = env.authenticatedContext('bob').firestore();
+  const links = collection(db, 'audioPlaylists');
+  const lookup = query(links, where('playlistId', '==', 'bob-private-list'), where('audioId', '==', 'public-track'));
+  const ref = doc(links, 'bob-private-list__public-track');
+  await assertFails(getDoc(ref)); // Prior client attempted this missing-document read.
+  assert.equal((await assertSucceeds(getDocs(lookup))).size, 0);
+  const payload = { playlistId: 'bob-private-list', audioId: 'public-track', createdAt: serverTimestamp(), position: 2 };
+  await assertSucceeds(setDoc(ref, payload));
+  await assertFails(setDoc(ref, payload));
+  assert.equal((await getDocs(lookup)).size, 1);
+  const fresh = env.authenticatedContext('bob').firestore();
+  assert.equal((await getDoc(doc(fresh, ref.path))).exists(), true);
+  await assertSucceeds(deleteDoc(ref));
+  assert.equal((await getDoc(doc(db, 'audios/public-track'))).exists(), true);
+  assert.equal((await getDoc(doc(db, 'audioPlaylists/alice-list__public-track'))).exists(), true);
+  await assertFails(setDoc(ref, {...payload, audioId: 'missing'}));
+  await assertFails(setDoc(doc(env.unauthenticatedContext().firestore(), ref.path), payload));
+});
+
+test('empty playlist, offline lookup, and concurrent insert', async () => {
+  const db = env.authenticatedContext('alice').firestore();
+  await setDoc(doc(db, 'playlists/empty'), {userId:'alice', name:'Empty', visibility:'private'});
+  const ref = doc(db, 'audioPlaylists/empty__public-track');
+  const payload = {playlistId:'empty', audioId:'public-track', createdAt:serverTimestamp(), position:1};
+  const results = await Promise.allSettled([setDoc(ref,payload), setDoc(ref,payload)]);
+  assert.ok(results.some(r => r.status === 'fulfilled'));
+  const lookup = query(collection(db,'audioPlaylists'),where('playlistId','==','empty'));
+  assert.equal((await getDocs(lookup)).size,1);
+  await disableNetwork(db);
+  await assert.rejects(getDocsFromServer(lookup));
 });

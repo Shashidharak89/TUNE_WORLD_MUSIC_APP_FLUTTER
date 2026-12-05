@@ -672,7 +672,7 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                                               ),
                                               const SizedBox(height: 2),
                                               Text(
-                                                'Created by ${playlist.userName ?? "User"}',
+                                                'Created by ${playlist.userName ?? "User"} · ${pProv.songCount} songs',
                                                 style: const TextStyle(
                                                   color: Colors.grey,
                                                   fontSize: 12,
