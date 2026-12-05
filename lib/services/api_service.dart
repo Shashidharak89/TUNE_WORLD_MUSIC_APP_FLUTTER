@@ -413,7 +413,8 @@ class ApiService {
     _uid(token);
     final uniqueAudioIds = audioIds.toSet().toList();
     final existingIds = <String>{};
-    for (final chunk in _chunks(uniqueAudioIds, 100)) {
+    // Firestore currently caps whereIn filters at 30 values.
+    for (final chunk in _chunks(uniqueAudioIds, 30)) {
       final existing = await _db
           .collection('audioPlaylists')
           .where('playlistId', isEqualTo: playlistId)
@@ -428,7 +429,8 @@ class ApiService {
         .toList();
     if (writes.isEmpty) return;
     var position = await _nextPlaylistPosition(playlistId);
-    for (final writeChunk in _chunks(writes, 400)) {
+    // Keep each atomic batch under the security-rules document-access budget.
+    for (final writeChunk in _chunks(writes, 10)) {
       final batch = _db.batch();
       for (final audioId in writeChunk) {
         batch.set(
