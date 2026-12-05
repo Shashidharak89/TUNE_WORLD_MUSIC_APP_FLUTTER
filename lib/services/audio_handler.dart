@@ -13,7 +13,7 @@ Future<AudioHandler> initAudioService() async {
       androidNotificationChannelName: 'Tune World Music Playback',
       androidNotificationOngoing: true,
       androidStopForegroundOnPause: true,
-      androidNotificationIcon: 'mipmap/ic_launcher',
+      androidNotificationIcon: 'drawable/ic_tune_notification',
       androidShowNotificationBadge: true,
     ),
   );

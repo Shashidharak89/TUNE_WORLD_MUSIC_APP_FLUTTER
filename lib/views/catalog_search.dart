@@ -1,3 +1,7 @@
+import 'package:provider/provider.dart';
+
+import '../providers/playlist_provider.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -73,14 +77,21 @@ class _CatalogSearchState extends State<CatalogSearch> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Search', style: Theme.of(context).textTheme.headlineLarge),
           const SizedBox(height: 16),
           TextField(
+            style: const TextStyle(color: Colors.black),
             controller: input,
             onChanged: (_) => search(),
             decoration: InputDecoration(
               filled: true,
-              hintText: 'Search by title prefix',
+              fillColor: Colors.white,
+              prefixIconColor: Colors.black,
+              suffixIconColor: Colors.black,
+              hintStyle: const TextStyle(
+                color: Colors.black54,
+                fontWeight: FontWeight.bold,
+              ),
+              hintText: 'What do you want to listen to?',
               prefixIcon: const Icon(Icons.search),
               suffixIcon: IconButton(
                 tooltip: 'Clear search',
@@ -115,35 +126,113 @@ class _CatalogSearchState extends State<CatalogSearch> {
               rows.isEmpty)
             const Text('No matching titles'),
           Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.only(bottom: 90),
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              itemCount: rows.length,
-              itemBuilder: (context, i) {
-                if (!playlists)
-                  return AudioTileWidget(
-                    audio: songs[i],
-                    audioHandler: widget.handler,
-                    index: i,
-                    playlistQueue: songs,
-                  );
-                final p = PlaylistModel.fromJson(rows[i]);
-                return ListTile(
-                  leading: const Icon(Icons.queue_music),
-                  title: Text(p.name),
-                  subtitle: Text(p.userName ?? ''),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => PlaylistDetailsScreen(
-                        playlistId: p.id,
-                        audioHandler: widget.handler,
-                      ),
-                    ),
+            child: input.text.isEmpty
+                ? Consumer<PlaylistProvider>(
+                    builder: (context, library, _) {
+                      final lists = library.publicPlaylists;
+                      return GridView.builder(
+                        padding: const EdgeInsets.only(top: 12, bottom: 90),
+                        gridDelegate:
+                            const SliverGridDelegateWithMaxCrossAxisExtent(
+                              maxCrossAxisExtent: 230,
+                              mainAxisExtent: 86,
+                              crossAxisSpacing: 10,
+                              mainAxisSpacing: 10,
+                            ),
+                        itemCount: lists.length,
+                        itemBuilder: (context, i) {
+                          final p = lists[i];
+                          return Material(
+                            color: const [
+                              Color(0xff974375),
+                              Color(0xff086852),
+                              Color(0xff3c4797),
+                              Color(0xff795295),
+                            ][i % 4],
+                            borderRadius: BorderRadius.circular(8),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => PlaylistDetailsScreen(
+                                    playlistId: p.id,
+                                    audioHandler: widget.handler,
+                                  ),
+                                ),
+                              ),
+                              child: Stack(
+                                children: [
+                                  if (p.imageUrl.isNotEmpty)
+                                    Positioned(
+                                      right: -6,
+                                      bottom: -7,
+                                      child: Transform.rotate(
+                                        angle: .22,
+                                        child: Image.network(
+                                          p.imageUrl,
+                                          width: 58,
+                                          height: 58,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) =>
+                                              const SizedBox.shrink(),
+                                        ),
+                                      ),
+                                    ),
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      10,
+                                      10,
+                                      42,
+                                      4,
+                                    ),
+                                    child: Text(
+                                      p.name,
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.only(bottom: 90),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    itemCount: rows.length,
+                    itemBuilder: (context, i) {
+                      if (!playlists)
+                        return AudioTileWidget(
+                          audio: songs[i],
+                          audioHandler: widget.handler,
+                          index: i,
+                          playlistQueue: songs,
+                        );
+                      final p = PlaylistModel.fromJson(rows[i]);
+                      return ListTile(
+                        leading: const Icon(Icons.queue_music),
+                        title: Text(p.name),
+                        subtitle: Text(p.userName ?? ''),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => PlaylistDetailsScreen(
+                              playlistId: p.id,
+                              audioHandler: widget.handler,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
           ),
         ],
       ),

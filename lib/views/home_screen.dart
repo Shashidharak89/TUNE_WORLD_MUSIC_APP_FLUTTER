@@ -625,13 +625,6 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 16, 16, 24),
-                  child: Text(
-                    'Home',
-                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 36),
-                  ),
-                ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Wrap(
@@ -660,7 +653,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             crossAxisSpacing: 8,
                             mainAxisSpacing: 8,
                           ),
-                      itemCount: audioProv.publicAudios.take(4).length,
+                      itemCount: audioProv.publicAudios.take(8).length,
                       itemBuilder: (context, index) {
                         final track = audioProv.publicAudios[index];
                         return Material(
@@ -1888,6 +1881,8 @@ class _HomeScreenState extends State<HomeScreen> {
         label: 'Your Library',
       ),
     ];
+    final name = auth.user?.name.trim() ?? '';
+    final initial = name.isEmpty ? '♪' : name.characters.first.toUpperCase();
     void select(int index) {
       setState(() {
         _currentIndex = index;
@@ -1968,6 +1963,51 @@ class _HomeScreenState extends State<HomeScreen> {
         if (shouldExit == true && !kIsWeb) await SystemNavigator.pop();
       },
       child: Scaffold(
+        drawer: Drawer(
+          backgroundColor: AppTheme.cardBg,
+          child: SafeArea(
+            child: Builder(
+              builder: (drawerContext) => ListView(
+                children: [
+                  ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: AppTheme.primaryAccent,
+                      child: Text(initial),
+                    ),
+                    title: Text(auth.isLoggedIn ? name : 'Tune World'),
+                    subtitle: Text(auth.isLoggedIn ? 'View profile' : 'Log in'),
+                    onTap: () {
+                      Navigator.pop(drawerContext);
+                      if (auth.isLoggedIn) {
+                        select(4);
+                      } else {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const AuthScreen()),
+                        );
+                      }
+                    },
+                  ),
+                  const Divider(),
+                  for (final entry in {
+                    1: 'Your Library',
+                    2: 'Downloads',
+                  }.entries)
+                    ListTile(
+                      leading: Icon(
+                        entry.key == 1 ? Icons.library_music : Icons.download,
+                      ),
+                      title: Text(entry.value),
+                      onTap: () {
+                        Navigator.pop(drawerContext);
+                        select(entry.key);
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
         backgroundColor: AppTheme.background,
         appBar: _isMultiSelectMode
             ? AppBar(
@@ -2021,31 +2061,30 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               )
             : AppBar(
-                title: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: Image.asset(
-                        'logo/TuneWorld.png',
-                        height: 32,
-                        width: 32,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const Icon(
-                          Icons.graphic_eq_rounded,
-                          color: AppTheme.primaryAccent,
+                leading: Builder(
+                  builder: (ctx) => IconButton(
+                    tooltip: 'Account menu',
+                    onPressed: () => Scaffold.of(ctx).openDrawer(),
+                    icon: CircleAvatar(
+                      backgroundColor: AppTheme.primaryAccent,
+                      child: Text(
+                        initial,
+                        style: const TextStyle(
+                          color: Colors.black,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    const Text(
-                      'TuneWorld',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 20,
-                      ),
-                    ),
-                  ],
+                  ),
+                ),
+                title: Text(
+                  _currentIndex == 4
+                      ? 'Profile'
+                      : destination == 2
+                      ? 'Your Library'
+                      : destination == 1
+                      ? 'Search'
+                      : 'Tune World',
                 ),
                 actions: [
                   if (!auth.isLoggedIn && !auth.isVerifying)
