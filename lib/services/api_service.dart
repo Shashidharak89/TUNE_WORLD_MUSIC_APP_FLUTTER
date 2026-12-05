@@ -31,9 +31,11 @@ class ApiService {
   }
 
   static Map<String, dynamic> _documentMap(
-    QueryDocumentSnapshot<Map<String, dynamic>> document,
+    DocumentSnapshot<Map<String, dynamic>> document,
   ) {
-    final data = Map<String, dynamic>.from(document.data());
+    final rawData = document.data();
+    if (rawData == null) return {'_id': document.id};
+    final data = Map<String, dynamic>.from(rawData);
     data['_id'] = document.id;
     final createdAt = _asDate(data['createdAt']);
     if (createdAt != null) data['createdAt'] = createdAt.toIso8601String();
@@ -499,11 +501,13 @@ class ApiService {
         .toList();
     final audioById = <String, Map<String, dynamic>>{};
     for (final chunk in _chunks(ids, 30)) {
-      final snapshot = await _db
-          .collection('audios')
-          .where(FieldPath.documentId, whereIn: chunk)
-          .get();
-      for (final doc in snapshot.docs) {
+      // Individual reads let Firestore authorize each track using its own
+      // public/private visibility instead of rejecting a mixed-ID query.
+      final snapshots = await Future.wait(
+        chunk.map((id) => _db.collection('audios').doc(id).get()),
+      );
+      for (final doc in snapshots) {
+        if (!doc.exists) continue;
         audioById[doc.id] = _documentMap(doc);
       }
     }

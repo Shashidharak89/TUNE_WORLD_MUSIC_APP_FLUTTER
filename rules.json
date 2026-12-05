@@ -57,6 +57,13 @@ service cloud.firestore {
           .data.userId == request.auth.uid;
     }
 
+    function canReadPlaylistById(playlistId) {
+      return exists(/databases/$(database)/documents/playlists/$(playlistId)) &&
+        canReadPlaylist(
+          get(/databases/$(database)/documents/playlists/$(playlistId)).data
+        );
+    }
+
     function audioOwned(audioId) {
       return signedIn() &&
         exists(/databases/$(database)/documents/audios/$(audioId)) &&
@@ -206,15 +213,9 @@ service cloud.firestore {
 
     match /audioPlaylists/{entryId} {
 
-      allow get, list: if
-        exists(/databases/$(database)/documents/playlists/$(resource.data.playlistId)) &&
-        canReadPlaylist(
-          get(/databases/$(database)/documents/playlists/$(resource.data.playlistId)).data
-        ) &&
-        exists(/databases/$(database)/documents/audios/$(resource.data.audioId)) &&
-        canReadAudio(
-          get(/databases/$(database)/documents/audios/$(resource.data.audioId)).data
-        );
+      // Link records are visible with their public/unlisted playlist. Track
+      // documents still apply their own visibility rules when fetched.
+      allow get, list: if canReadPlaylistById(resource.data.playlistId);
 
       allow create: if signedIn() &&
         request.resource.data.keys().hasOnly([

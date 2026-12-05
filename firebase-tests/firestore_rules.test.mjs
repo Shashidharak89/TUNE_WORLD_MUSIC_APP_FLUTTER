@@ -51,8 +51,15 @@ beforeEach(async () => {
       name: 'Alice list', nameLowercase: 'alice list', userId: 'alice',
       visibility: 'public', imageUrl: '',
     });
+    await setDoc(doc(db, 'playlists/bob-private-list'), {
+      name: 'Bob private list', nameLowercase: 'bob private list', userId: 'bob',
+      visibility: 'private', imageUrl: '',
+    });
     await setDoc(doc(db, 'audioPlaylists/alice-list__public-track'), {
       playlistId: 'alice-list', audioId: 'public-track',
+    });
+    await setDoc(doc(db, 'audioPlaylists/bob-private-list__private-track'), {
+      playlistId: 'bob-private-list', audioId: 'private-track',
     });
     await setDoc(doc(db, 'legacyAccountMappings/legacy-alice'), {
       legacyId: 'legacy-alice', firebaseUid: 'alice',
@@ -66,6 +73,19 @@ test('public audio can be read without sign-in', async () => {
   const db = env.unauthenticatedContext().firestore();
   await assertSucceeds(getDoc(doc(db, 'audios/public-track')));
   await assertFails(getDoc(doc(db, 'audios/private-track')));
+});
+
+test('anyone can list tracks in a public playlist but not a private playlist', async () => {
+  const db = env.unauthenticatedContext().firestore();
+  const publicLinks = query(
+    collection(db, 'audioPlaylists'), where('playlistId', '==', 'alice-list'),
+  );
+  const privateLinks = query(
+    collection(db, 'audioPlaylists'), where('playlistId', '==', 'bob-private-list'),
+  );
+  const links = await assertSucceeds(getDocs(publicLinks));
+  assert.equal(links.size, 1);
+  await assertFails(getDocs(privateLinks));
 });
 
 test('owner can edit own audio but cannot transfer ownership', async () => {
