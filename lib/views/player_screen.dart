@@ -130,7 +130,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   if (page == 2) {
                     audioHandler.skipToNext();
                   } else {
-                    audioHandler.skipToPrevious();
+                    audioHandler.previousTrack();
                   }
                   pages.jumpToPage(1);
                   settling = false;
@@ -384,7 +384,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                           iconSize: 28,
                                           icon: Icon(
                                             Icons.repeat_one,
-                                            color: isShuffle
+                                            color: stateSnap.data?.repeatMode == AudioServiceRepeatMode.one
                                                 ? AppTheme.primaryAccent
                                                 : Colors.white70,
                                           ),

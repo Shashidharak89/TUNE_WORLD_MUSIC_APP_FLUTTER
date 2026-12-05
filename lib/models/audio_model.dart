@@ -32,7 +32,7 @@ class AudioModel {
   });
 
   factory AudioModel.fromJson(Map<String, dynamic> json) {
-    String uName = 'Unknown Artist';
+    String uName = json['userName'] as String? ?? 'Unknown Artist';
     String uId = '';
 
     if (json['userId'] is Map) {

@@ -1,6 +1,6 @@
 import 'dart:math';
+
 import 'recent_activity.dart';
-import 'dart:ui' show Color;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
@@ -13,9 +13,8 @@ Future<AudioHandler> initAudioService() async {
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'com.tuneworld.app.channel.audio',
       androidNotificationChannelName: 'Tune World Music Playback',
-      notificationColor: Color(0xFF404040),
       androidNotificationOngoing: false,
-      androidStopForegroundOnPause: true,
+      androidStopForegroundOnPause: false,
       androidNotificationIcon: 'drawable/ic_tune_notification',
       androidShowNotificationBadge: true,
     ),
@@ -24,11 +23,13 @@ Future<AudioHandler> initAudioService() async {
 
 class TuneWorldAudioHandler extends BaseAudioHandler
     with QueueHandler, SeekHandler {
-  final AudioPlayer _player = AudioPlayer();
+  final AudioPlayer _player;
+  final void Function(AudioModel) _recordSong;
   List<AudioModel> _playlist = [];
   int _currentIndex = -1;
 
   // Shuffle & Order Mode Management
+  String _source = 'Library';
   bool _isShuffle = false;
   final Set<int> _playedIndices = {};
   final List<int> _shuffleHistory = [];
@@ -41,7 +42,15 @@ class TuneWorldAudioHandler extends BaseAudioHandler
   int get currentIndex => _currentIndex;
   bool get isShuffle => _isShuffle;
 
-  TuneWorldAudioHandler() {
+  TuneWorldAudioHandler({
+    AudioPlayer? player,
+    void Function(AudioModel)? recordSong,
+  }) : _player = player ?? AudioPlayer(),
+       _recordSong =
+           recordSong ??
+           ((song) {
+             RecentActivity.instance.record('songs', song.toJson());
+           }) {
     _initStreams();
   }
 
@@ -57,6 +66,8 @@ class TuneWorldAudioHandler extends BaseAudioHandler
         await skipToNext();
       }
     });
+
+    _player.loopModeStream.listen((_) => _broadcastState());
 
     // Listen to duration updates
     _player.durationStream.listen((duration) {
@@ -104,16 +115,16 @@ class TuneWorldAudioHandler extends BaseAudioHandler
         ],
         systemActions: const {
           MediaAction.seek,
-          MediaAction.seekForward,
-          MediaAction.seekBackward,
-          MediaAction.skipToNext,
-          MediaAction.skipToPrevious,
-          MediaAction.play,
-          MediaAction.pause,
+          MediaAction.setRepeatMode,
           MediaAction.stop,
           MediaAction.setShuffleMode,
         },
         androidCompactActionIndices: const [0, 1, 2],
+        repeatMode: switch (_player.loopMode) {
+          LoopMode.one => AudioServiceRepeatMode.one,
+          LoopMode.all => AudioServiceRepeatMode.all,
+          LoopMode.off => AudioServiceRepeatMode.none,
+        },
         shuffleMode: _isShuffle
             ? AudioServiceShuffleMode.all
             : AudioServiceShuffleMode.none,
@@ -159,7 +170,8 @@ class TuneWorldAudioHandler extends BaseAudioHandler
   }
 
   void appendQueue(List<AudioModel> newAudios) {
-    _playlist.addAll(newAudios);
+    final known = _playlist.map((song) => song.id.isEmpty ? song.audioUrl : song.id).toSet();
+    _playlist.addAll(newAudios.where((song) => known.add(song.id.isEmpty ? song.audioUrl : song.id)));
     _updateQueueItems();
   }
 
@@ -170,7 +182,7 @@ class TuneWorldAudioHandler extends BaseAudioHandler
             id: audio.id.isNotEmpty ? audio.id : audio.audioUrl,
             title: audio.name,
             artist: audio.userName ?? 'Tune World Artist',
-            album: 'Tune World',
+            album: _source,
             artUri: audio.thumbnailImageUrl.isNotEmpty
                 ? Uri.tryParse(audio.thumbnailImageUrl)
                 : null,
@@ -187,8 +199,12 @@ class TuneWorldAudioHandler extends BaseAudioHandler
     List<AudioModel>? queueList,
     int? index,
     Future<bool> Function()? fetchMoreCallback,
+    String? source,
   }) async {
-    if (fetchMoreCallback != null) {
+    if (!identical(queueList, _playlist)) {
+      _source = source ?? 'Library';
+      _shuffleHistory.clear();
+      _playedIndices.clear();
       onFetchMore = fetchMoreCallback;
     }
 
@@ -223,9 +239,13 @@ class TuneWorldAudioHandler extends BaseAudioHandler
       id: currentAudio.id.isNotEmpty ? currentAudio.id : currentAudio.audioUrl,
       title: currentAudio.name,
       displayTitle: currentAudio.name,
+      displayDescription: _source,
+      duration: currentAudio.duration == null
+          ? null
+          : Duration(milliseconds: (currentAudio.duration! * 1000).round()),
       displaySubtitle: currentAudio.userName ?? 'Tune World',
       artist: currentAudio.userName ?? 'Tune World Artist',
-      album: 'Tune World',
+      album: _source,
       artUri: currentAudio.thumbnailImageUrl.isNotEmpty
           ? Uri.tryParse(currentAudio.thumbnailImageUrl)
           : null,
@@ -241,7 +261,7 @@ class TuneWorldAudioHandler extends BaseAudioHandler
       } else {
         await _player.setFilePath(url);
       }
-      RecentActivity.instance.record('songs', currentAudio.toJson());
+      _recordSong(currentAudio);
       await _player.play();
     } catch (e) {
       print('Audio playback error: $e');
@@ -299,15 +319,20 @@ class TuneWorldAudioHandler extends BaseAudioHandler
       return (_currentIndex - 1) % _playlist.length;
     }
     if (!_isShuffle) {
-      if (_currentIndex == _playlist.length - 1 && onFetchMore != null) return null;
+      if (_currentIndex == _playlist.length - 1 && onFetchMore != null)
+        return null;
       return (_currentIndex + 1) % _playlist.length;
     }
-    final candidates = [for (var i = 0; i < _playlist.length; i++)
-      if (i != _currentIndex && !_playedIndices.contains(i)) i];
+    final candidates = [
+      for (var i = 0; i < _playlist.length; i++)
+        if (i != _currentIndex && !_playedIndices.contains(i)) i,
+    ];
     if (candidates.isEmpty && onFetchMore != null) return null;
     if (candidates.isEmpty) {
-      candidates.addAll([for (var i = 0; i < _playlist.length; i++)
-        if (i != _currentIndex || _playlist.length == 1) i]);
+      candidates.addAll([
+        for (var i = 0; i < _playlist.length; i++)
+          if (i != _currentIndex || _playlist.length == 1) i,
+      ]);
     }
     if (!candidates.contains(_shufflePreview)) {
       _shufflePreview = candidates[Random().nextInt(candidates.length)];
@@ -332,7 +357,9 @@ class TuneWorldAudioHandler extends BaseAudioHandler
 
       if (unplayed.isNotEmpty) {
         unplayed.shuffle(Random());
-        final nextIdx = unplayed.contains(_shufflePreview) ? _shufflePreview! : unplayed.first;
+        final nextIdx = unplayed.contains(_shufflePreview)
+            ? _shufflePreview!
+            : unplayed.first;
         _shufflePreview = null;
         _currentIndex = nextIdx;
         _playedIndices.add(_currentIndex);
@@ -378,7 +405,9 @@ class TuneWorldAudioHandler extends BaseAudioHandler
           allIndices.remove(_currentIndex);
         }
         allIndices.shuffle(Random());
-        _currentIndex = allIndices.contains(_shufflePreview) ? _shufflePreview! : allIndices.first;
+        _currentIndex = allIndices.contains(_shufflePreview)
+            ? _shufflePreview!
+            : allIndices.first;
         _shufflePreview = null;
         _playedIndices.add(_currentIndex);
         _shuffleHistory.add(_currentIndex);
@@ -422,7 +451,13 @@ class TuneWorldAudioHandler extends BaseAudioHandler
   @override
   Future<void> skipToPrevious() async {
     if (_playlist.isEmpty) return;
+    if (_player.position > const Duration(seconds: 3))
+      return seek(Duration.zero);
+    await previousTrack();
+  }
 
+  Future<void> previousTrack() async {
+    if (_playlist.isEmpty) return;
     if (_isShuffle && _shuffleHistory.length > 1) {
       _shuffleHistory.removeLast(); // current track
       final prevIndex = _shuffleHistory.last;
@@ -453,8 +488,17 @@ class TuneWorldAudioHandler extends BaseAudioHandler
   }
 
   @override
+  Future<void> setRepeatMode(AudioServiceRepeatMode mode) =>
+      _player.setLoopMode(
+        mode == AudioServiceRepeatMode.one
+            ? LoopMode.one
+            : mode == AudioServiceRepeatMode.none
+            ? LoopMode.off
+            : LoopMode.all,
+      );
+
+  @override
   Future<void> onTaskRemoved() async {
-    await stop();
-    await super.onTaskRemoved();
+    if (!_player.playing) await stop();
   }
 }

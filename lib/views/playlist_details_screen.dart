@@ -212,6 +212,7 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
 
     widget.audioHandler.playTrack(
       playlistProv.currentPlaylistAudios[0],
+      source: playlistProv.currentPlaylist?.name,
       queueList: playlistProv.currentPlaylistAudios,
       index: 0,
       fetchMoreCallback: () async {
@@ -888,6 +889,7 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
 
                             final song = pProv.currentPlaylistAudios[index];
                             return AudioTileWidget(
+                              playlistName: playlist.name,
                               audio: song,
                               audioHandler: widget.audioHandler,
                               playlistQueue: pProv.currentPlaylistAudios,

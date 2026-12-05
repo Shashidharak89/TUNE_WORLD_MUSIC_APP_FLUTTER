@@ -21,6 +21,7 @@ class AudioTileWidget extends StatelessWidget {
   final int? index;
   final Future<bool> Function()? onFetchMore;
   final String? playlistId;
+  final String? playlistName;
   final bool? isPlaylistOwner;
   final bool isDownloadedScreen;
   final VoidCallback? onDeleteDownloaded;
@@ -37,6 +38,7 @@ class AudioTileWidget extends StatelessWidget {
     this.index,
     this.onFetchMore,
     this.playlistId,
+    this.playlistName,
     this.isPlaylistOwner,
     this.isDownloadedScreen = false,
     this.onDeleteDownloaded,
@@ -931,6 +933,7 @@ class AudioTileWidget extends StatelessWidget {
                               } else {
                                 audioHandler.playTrack(
                                   audio,
+                                  source: playlistName,
                                   queueList: playlistQueue,
                                   index: index,
                                   fetchMoreCallback: onFetchMore != null
@@ -970,6 +973,7 @@ class AudioTileWidget extends StatelessWidget {
                     } else {
                       audioHandler.playTrack(
                         audio,
+                        source: playlistName,
                         queueList: playlistQueue,
                         index: index,
                         fetchMoreCallback: onFetchMore != null
