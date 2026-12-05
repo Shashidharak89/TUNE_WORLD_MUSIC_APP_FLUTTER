@@ -88,6 +88,17 @@ test('anyone can list tracks in a public playlist but not a private playlist', a
   await assertFails(getDocs(privateLinks));
 });
 
+test('audio owner can list and remove their track from any playlist', async () => {
+  const db = env.authenticatedContext('bob').firestore();
+  const links = query(
+    collection(db, 'audioPlaylists'), where('audioId', '==', 'private-track'),
+  );
+  const snapshot = await assertSucceeds(getDocs(links));
+  assert.equal(snapshot.size, 1);
+  await assertSucceeds(deleteDoc(doc(db, 'audioPlaylists/bob-private-list__private-track')));
+  await assertSucceeds(deleteDoc(doc(db, 'audios/private-track')));
+});
+
 test('owner can edit own audio but cannot transfer ownership', async () => {
   const db = env.authenticatedContext('alice', { email: 'alice@example.com' }).firestore();
   await assertSucceeds(updateDoc(doc(db, 'audios/public-track'), { name: 'Updated title', nameLowercase: 'updated title' }));

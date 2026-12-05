@@ -215,7 +215,8 @@ service cloud.firestore {
 
       // Link records are visible with their public/unlisted playlist. Track
       // documents still apply their own visibility rules when fetched.
-      allow get, list: if canReadPlaylistById(resource.data.playlistId);
+      allow get, list: if canReadPlaylistById(resource.data.playlistId) ||
+        audioOwned(resource.data.audioId);
 
       allow create: if signedIn() &&
         request.resource.data.keys().hasOnly([

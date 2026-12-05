@@ -279,25 +279,30 @@ class ApiService {
   }) async {
     final uid = _uid(token);
     for (final chunk in _chunks(audioIds, 30)) {
-      final snapshot = await _db
-          .collection('audios')
-          .where(FieldPath.documentId, whereIn: chunk)
-          .get();
-      final owned = snapshot.docs
-          .where((doc) => doc.data()['userId'] == uid)
+      final snapshots = await Future.wait(
+        chunk.map((id) => _db.collection('audios').doc(id).get()),
+      );
+      final owned = snapshots
+          .where((doc) => doc.exists && doc.data()?['userId'] == uid)
           .toList();
       if (owned.isEmpty) continue;
-      final ownedIds = owned.map((doc) => doc.id).toSet();
-      final relations = await _db
-          .collection('audioPlaylists')
-          .where('audioId', whereIn: ownedIds.toList())
-          .get();
-      for (final relationChunk in _chunks(relations.docs, 400)) {
-        final batch = _db.batch();
-        for (final relation in relationChunk) {
-          batch.delete(relation.reference);
+      for (final audioChunk in _chunks(owned, 30)) {
+        final relations = await Future.wait(
+          audioChunk.map(
+            (audio) => _db
+                .collection('audioPlaylists')
+                .where('audioId', isEqualTo: audio.id)
+                .get(),
+          ),
+        );
+        final relationDocs = relations.expand((query) => query.docs).toList();
+        for (final relationChunk in _chunks(relationDocs, 400)) {
+          final batch = _db.batch();
+          for (final relation in relationChunk) {
+            batch.delete(relation.reference);
+          }
+          await batch.commit();
         }
-        await batch.commit();
       }
       for (final docChunk in _chunks(owned, 400)) {
         final batch = _db.batch();
