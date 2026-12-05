@@ -1,10 +1,9 @@
-import 'dart:io';
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import 'package:provider/provider.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:file_picker/file_picker.dart';
+
 import '../models/audio_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/audio_provider.dart';
@@ -13,7 +12,7 @@ import '../providers/download_provider.dart';
 import '../services/audio_handler.dart';
 import '../services/file_picker_service.dart';
 import '../theme/app_theme.dart';
-
+import 'platform_file_image.dart';
 
 class AudioTileWidget extends StatelessWidget {
   final AudioModel audio;
@@ -49,7 +48,8 @@ class AudioTileWidget extends StatelessWidget {
 
   void _showOptionsMenu(BuildContext context) {
     final auth = Provider.of<AuthProvider>(context, listen: false);
-    final isOwner = auth.isLoggedIn &&
+    final isOwner =
+        auth.isLoggedIn &&
         (auth.user?.id == audio.userId ||
             auth.user?.id == audio.id ||
             audio.userId.isEmpty);
@@ -69,7 +69,10 @@ class AudioTileWidget extends StatelessWidget {
               children: [
                 // Header
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 8,
+                  ),
                   child: Row(
                     children: [
                       Container(
@@ -82,9 +85,15 @@ class AudioTileWidget extends StatelessWidget {
                         child: audio.thumbnailImageUrl.isNotEmpty
                             ? ClipRRect(
                                 borderRadius: BorderRadius.circular(8),
-                                child: Image.network(audio.thumbnailImageUrl, fit: BoxFit.cover),
+                                child: Image.network(
+                                  audio.thumbnailImageUrl,
+                                  fit: BoxFit.cover,
+                                ),
                               )
-                            : const Icon(Icons.music_note, color: AppTheme.primaryAccent),
+                            : const Icon(
+                                Icons.music_note,
+                                color: AppTheme.primaryAccent,
+                              ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -105,7 +114,10 @@ class AudioTileWidget extends StatelessWidget {
                               audio.userName ?? 'Tune World Artist',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 13, color: Colors.grey),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: Colors.grey,
+                              ),
                             ),
                           ],
                         ),
@@ -117,8 +129,14 @@ class AudioTileWidget extends StatelessWidget {
 
                 // Option: Add to Playlist
                 ListTile(
-                  leading: const Icon(Icons.playlist_add, color: AppTheme.primaryAccent),
-                  title: const Text('Add to Playlist', style: TextStyle(color: Colors.white)),
+                  leading: const Icon(
+                    Icons.playlist_add,
+                    color: AppTheme.primaryAccent,
+                  ),
+                  title: const Text(
+                    'Add to Playlist',
+                    style: TextStyle(color: Colors.white),
+                  ),
                   onTap: () {
                     Navigator.pop(ctx);
                     _showAddToPlaylistDialog(context);
@@ -127,15 +145,31 @@ class AudioTileWidget extends StatelessWidget {
 
                 // Option: Download Track
                 ListTile(
-                  leading: const Icon(Icons.file_download_outlined, color: Colors.greenAccent),
-                  title: const Text('Download Track', style: TextStyle(color: Colors.white)),
-                  subtitle: const Text('Save to TuneWorld downloads', style: TextStyle(color: Colors.grey, fontSize: 11)),
+                  leading: const Icon(
+                    Icons.file_download_outlined,
+                    color: Colors.greenAccent,
+                  ),
+                  title: const Text(
+                    'Download Track',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  subtitle: const Text(
+                    'Save to TuneWorld downloads',
+                    style: TextStyle(color: Colors.grey, fontSize: 11),
+                  ),
                   onTap: () async {
                     Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Starting download for "${audio.name}"...')),
+                      SnackBar(
+                        content: Text(
+                          'Starting download for "${audio.name}"...',
+                        ),
+                      ),
                     );
-                    final dlProv = Provider.of<DownloadProvider>(context, listen: false);
+                    final dlProv = Provider.of<DownloadProvider>(
+                      context,
+                      listen: false,
+                    );
                     final success = await dlProv.downloadTrack(audio);
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -145,7 +179,9 @@ class AudioTileWidget extends StatelessWidget {
                                 ? 'Downloaded "${audio.name}" successfully to Download/TuneWorld!'
                                 : (dlProv.errorMessage ?? 'Download failed'),
                           ),
-                          backgroundColor: success ? Colors.green : Colors.redAccent,
+                          backgroundColor: success
+                              ? Colors.green
+                              : Colors.redAccent,
                         ),
                       );
                     }
@@ -155,8 +191,14 @@ class AudioTileWidget extends StatelessWidget {
                 // Option: Remove from Playlist (if inside playlist and user is playlist owner)
                 if (playlistId != null && (isPlaylistOwner ?? false))
                   ListTile(
-                    leading: const Icon(Icons.playlist_remove, color: Colors.orangeAccent),
-                    title: const Text('Remove from Playlist', style: TextStyle(color: Colors.white)),
+                    leading: const Icon(
+                      Icons.playlist_remove,
+                      color: Colors.orangeAccent,
+                    ),
+                    title: const Text(
+                      'Remove from Playlist',
+                      style: TextStyle(color: Colors.white),
+                    ),
                     onTap: () {
                       Navigator.pop(ctx);
                       _confirmRemoveFromPlaylist(context);
@@ -166,8 +208,14 @@ class AudioTileWidget extends StatelessWidget {
                 // Option: Edit Track (Owner only)
                 if (isOwner)
                   ListTile(
-                    leading: const Icon(Icons.edit_outlined, color: AppTheme.primaryAccent),
-                    title: const Text('Edit Track Details', style: TextStyle(color: Colors.white)),
+                    leading: const Icon(
+                      Icons.edit_outlined,
+                      color: AppTheme.primaryAccent,
+                    ),
+                    title: const Text(
+                      'Edit Track Details',
+                      style: TextStyle(color: Colors.white),
+                    ),
                     onTap: () {
                       Navigator.pop(ctx);
                       _showEditAudioDialog(context);
@@ -177,8 +225,14 @@ class AudioTileWidget extends StatelessWidget {
                 // Option: Delete Track (Owner only)
                 if (isOwner)
                   ListTile(
-                    leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
-                    title: const Text('Delete Track', style: TextStyle(color: Colors.redAccent)),
+                    leading: const Icon(
+                      Icons.delete_outline,
+                      color: Colors.redAccent,
+                    ),
+                    title: const Text(
+                      'Delete Track',
+                      style: TextStyle(color: Colors.redAccent),
+                    ),
                     onTap: () {
                       Navigator.pop(ctx);
                       _confirmDeleteAudio(context);
@@ -188,8 +242,14 @@ class AudioTileWidget extends StatelessWidget {
                 // Option: Delete Offline Copy (In Downloaded Screen)
                 if (isDownloadedScreen && onDeleteDownloaded != null)
                   ListTile(
-                    leading: const Icon(Icons.delete_forever, color: Colors.redAccent),
-                    title: const Text('Remove Offline Download', style: TextStyle(color: Colors.redAccent)),
+                    leading: const Icon(
+                      Icons.delete_forever,
+                      color: Colors.redAccent,
+                    ),
+                    title: const Text(
+                      'Remove Offline Download',
+                      style: TextStyle(color: Colors.redAccent),
+                    ),
                     onTap: () {
                       Navigator.pop(ctx);
                       onDeleteDownloaded!();
@@ -231,7 +291,9 @@ class AudioTileWidget extends StatelessWidget {
               return const SizedBox(
                 height: 200,
                 child: Center(
-                  child: CircularProgressIndicator(color: AppTheme.primaryAccent),
+                  child: CircularProgressIndicator(
+                    color: AppTheme.primaryAccent,
+                  ),
                 ),
               );
             }
@@ -261,7 +323,10 @@ class AudioTileWidget extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 8,
+                    ),
                     child: Text(
                       'Add "${audio.name}" to Playlist',
                       style: const TextStyle(
@@ -283,10 +348,15 @@ class AudioTileWidget extends StatelessWidget {
                             width: 40,
                             height: 40,
                             decoration: BoxDecoration(
-                              color: AppTheme.purpleAccent.withValues(alpha: 0.3),
+                              color: AppTheme.purpleAccent.withValues(
+                                alpha: 0.3,
+                              ),
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: const Icon(Icons.queue_music, color: AppTheme.primaryAccent),
+                            child: const Icon(
+                              Icons.queue_music,
+                              color: AppTheme.primaryAccent,
+                            ),
                           ),
                           title: Text(
                             pl.name,
@@ -294,7 +364,10 @@ class AudioTileWidget extends StatelessWidget {
                           ),
                           subtitle: Text(
                             'Visibility: ${pl.visibility}',
-                            style: const TextStyle(color: Colors.grey, fontSize: 12),
+                            style: const TextStyle(
+                              color: Colors.grey,
+                              fontSize: 12,
+                            ),
                           ),
                           onTap: () async {
                             Navigator.pop(ctx);
@@ -310,7 +383,8 @@ class AudioTileWidget extends StatelessWidget {
                                   content: Text(
                                     success
                                         ? 'Added to playlist successfully!'
-                                        : (pProv.errorMessage ?? 'Failed to add to playlist'),
+                                        : (pProv.errorMessage ??
+                                              'Failed to add to playlist'),
                                   ),
                                 ),
                               );
@@ -335,7 +409,10 @@ class AudioTileWidget extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.cardBg,
-        title: const Text('Remove from Playlist', style: TextStyle(color: Colors.white)),
+        title: const Text(
+          'Remove from Playlist',
+          style: TextStyle(color: Colors.white),
+        ),
         content: Text(
           'Remove "${audio.name}" from this playlist?',
           style: const TextStyle(color: Colors.grey),
@@ -346,11 +423,16 @@ class AudioTileWidget extends StatelessWidget {
             child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.orangeAccent),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.orangeAccent,
+            ),
             onPressed: () async {
               Navigator.pop(ctx);
               final auth = Provider.of<AuthProvider>(context, listen: false);
-              final pProv = Provider.of<PlaylistProvider>(context, listen: false);
+              final pProv = Provider.of<PlaylistProvider>(
+                context,
+                listen: false,
+              );
               final success = await pProv.removeAudioFromPlaylist(
                 token: auth.token!,
                 playlistId: playlistId!,
@@ -362,7 +444,8 @@ class AudioTileWidget extends StatelessWidget {
                     content: Text(
                       success
                           ? 'Removed from playlist'
-                          : (pProv.errorMessage ?? 'Failed to remove from playlist'),
+                          : (pProv.errorMessage ??
+                                'Failed to remove from playlist'),
                     ),
                   ),
                 );
@@ -386,7 +469,10 @@ class AudioTileWidget extends StatelessWidget {
         builder: (context, setState) {
           return AlertDialog(
             backgroundColor: AppTheme.cardBg,
-            title: const Text('Edit Audio Track', style: TextStyle(color: Colors.white)),
+            title: const Text(
+              'Edit Audio Track',
+              style: TextStyle(color: Colors.white),
+            ),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -403,7 +489,9 @@ class AudioTileWidget extends StatelessWidget {
                         borderRadius: BorderRadius.circular(10),
                       ),
                       focusedBorder: OutlineInputBorder(
-                        borderSide: const BorderSide(color: AppTheme.primaryAccent),
+                        borderSide: const BorderSide(
+                          color: AppTheme.primaryAccent,
+                        ),
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
@@ -421,14 +509,22 @@ class AudioTileWidget extends StatelessWidget {
                         borderRadius: BorderRadius.circular(10),
                       ),
                       focusedBorder: OutlineInputBorder(
-                        borderSide: const BorderSide(color: AppTheme.primaryAccent),
+                        borderSide: const BorderSide(
+                          color: AppTheme.primaryAccent,
+                        ),
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
                     items: const [
                       DropdownMenuItem(value: 'public', child: Text('Public')),
-                      DropdownMenuItem(value: 'private', child: Text('Private')),
-                      DropdownMenuItem(value: 'unlisted', child: Text('Unlisted')),
+                      DropdownMenuItem(
+                        value: 'private',
+                        child: Text('Private'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'unlisted',
+                        child: Text('Unlisted'),
+                      ),
                     ],
                     onChanged: (val) {
                       if (val != null) setState(() => visibility = val);
@@ -437,22 +533,30 @@ class AudioTileWidget extends StatelessWidget {
                   const SizedBox(height: 16),
                   OutlinedButton.icon(
                     onPressed: () async {
-                      final res = await FilePickerService.pickFiles(type: FileType.image);
+                      final res = await FilePickerService.pickFiles(
+                        type: FileType.image,
+                      );
                       if (res.isNotEmpty) {
                         setState(() => selectedThumbnail = res.first);
                       }
-
                     },
 
-                    icon: const Icon(Icons.image, color: AppTheme.primaryAccent),
+                    icon: const Icon(
+                      Icons.image,
+                      color: AppTheme.primaryAccent,
+                    ),
                     label: Text(
-                      selectedThumbnail != null ? selectedThumbnail!.name : 'Change Cover Image',
+                      selectedThumbnail != null
+                          ? selectedThumbnail!.name
+                          : 'Change Cover Image',
                       style: const TextStyle(color: Colors.white70),
                       overflow: TextOverflow.ellipsis,
                     ),
                     style: OutlinedButton.styleFrom(
                       side: const BorderSide(color: Colors.white24),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                   ),
                   if (selectedThumbnail != null) ...[
@@ -463,23 +567,18 @@ class AudioTileWidget extends StatelessWidget {
                         width: 90,
                         height: 90,
                         decoration: BoxDecoration(
-                          border: Border.all(color: AppTheme.primaryAccent, width: 1.5),
+                          border: Border.all(
+                            color: AppTheme.primaryAccent,
+                            width: 1.5,
+                          ),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Stack(
                           children: [
                             Positioned.fill(
-                              child: selectedThumbnail!.path != null && File(selectedThumbnail!.path!).existsSync()
-                                  ? Image.file(File(selectedThumbnail!.path!), fit: BoxFit.cover)
-                                  : FutureBuilder<Uint8List>(
-                                      future: selectedThumbnail!.readAsBytes(),
-                                      builder: (context, snapshot) {
-                                        if (snapshot.hasData && snapshot.data != null) {
-                                          return Image.memory(snapshot.data!, fit: BoxFit.cover);
-                                        }
-                                        return const Center(child: CircularProgressIndicator(strokeWidth: 2));
-                                      },
-                                    ),
+                              child: PlatformFileImage(
+                                file: selectedThumbnail!,
+                              ),
                             ),
 
                             Positioned(
@@ -497,7 +596,11 @@ class AudioTileWidget extends StatelessWidget {
                                     color: Colors.redAccent,
                                     shape: BoxShape.circle,
                                   ),
-                                  child: const Icon(Icons.close, size: 14, color: Colors.white),
+                                  child: const Icon(
+                                    Icons.close,
+                                    size: 14,
+                                    color: Colors.white,
+                                  ),
                                 ),
                               ),
                             ),
@@ -513,14 +616,25 @@ class AudioTileWidget extends StatelessWidget {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+                child: const Text(
+                  'Cancel',
+                  style: TextStyle(color: Colors.grey),
+                ),
               ),
               ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryAccent),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryAccent,
+                ),
                 onPressed: () async {
                   Navigator.pop(ctx);
-                  final auth = Provider.of<AuthProvider>(context, listen: false);
-                  final audioProv = Provider.of<AudioProvider>(context, listen: false);
+                  final auth = Provider.of<AuthProvider>(
+                    context,
+                    listen: false,
+                  );
+                  final audioProv = Provider.of<AudioProvider>(
+                    context,
+                    listen: false,
+                  );
 
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('Updating audio...')),
@@ -540,13 +654,17 @@ class AudioTileWidget extends StatelessWidget {
                         content: Text(
                           success
                               ? 'Audio updated successfully!'
-                              : (audioProv.errorMessage ?? 'Failed to update audio'),
+                              : (audioProv.errorMessage ??
+                                    'Failed to update audio'),
                         ),
                       ),
                     );
                   }
                 },
-                child: const Text('Save Changes', style: TextStyle(color: Colors.black)),
+                child: const Text(
+                  'Save Changes',
+                  style: TextStyle(color: Colors.black),
+                ),
               ),
             ],
           );
@@ -560,7 +678,10 @@ class AudioTileWidget extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.cardBg,
-        title: const Text('Delete Audio Track', style: TextStyle(color: Colors.white)),
+        title: const Text(
+          'Delete Audio Track',
+          style: TextStyle(color: Colors.white),
+        ),
         content: Text(
           'Are you sure you want to permanently delete "${audio.name}"? This action cannot be undone.',
           style: const TextStyle(color: Colors.grey),
@@ -575,7 +696,10 @@ class AudioTileWidget extends StatelessWidget {
             onPressed: () async {
               Navigator.pop(ctx);
               final auth = Provider.of<AuthProvider>(context, listen: false);
-              final audioProv = Provider.of<AudioProvider>(context, listen: false);
+              final audioProv = Provider.of<AudioProvider>(
+                context,
+                listen: false,
+              );
 
               final success = await audioProv.deleteAudio(
                 token: auth.token!,
@@ -588,7 +712,8 @@ class AudioTileWidget extends StatelessWidget {
                     content: Text(
                       success
                           ? 'Audio deleted successfully!'
-                          : (audioProv.errorMessage ?? 'Failed to delete audio'),
+                          : (audioProv.errorMessage ??
+                                'Failed to delete audio'),
                     ),
                   ),
                 );
@@ -607,7 +732,8 @@ class AudioTileWidget extends StatelessWidget {
       stream: audioHandler.mediaItem,
       builder: (context, mediaSnap) {
         final currentMedia = mediaSnap.data;
-        final isSelected = currentMedia != null &&
+        final isSelected =
+            currentMedia != null &&
             ((currentMedia.id.isNotEmpty && currentMedia.id == audio.id) ||
                 currentMedia.extras?['url'] == audio.audioUrl);
 
@@ -616,7 +742,9 @@ class AudioTileWidget extends StatelessWidget {
           builder: (context, stateSnap) {
             final isPlaying = isSelected && (stateSnap.data?.playing ?? false);
 
-            final tileSelected = isMultiSelectMode ? isMultiSelected : isSelected;
+            final tileSelected = isMultiSelectMode
+                ? isMultiSelected
+                : isSelected;
 
             return AnimatedContainer(
               duration: const Duration(milliseconds: 250),
@@ -624,18 +752,20 @@ class AudioTileWidget extends StatelessWidget {
               decoration: BoxDecoration(
                 color: isMultiSelectMode
                     ? (isMultiSelected
-                        ? AppTheme.primaryAccent.withValues(alpha: 0.2)
-                        : AppTheme.cardBg)
+                          ? AppTheme.primaryAccent.withValues(alpha: 0.2)
+                          : AppTheme.cardBg)
                     : (isSelected
-                        ? AppTheme.primaryAccent.withValues(alpha: 0.12)
-                        : AppTheme.cardBg),
+                          ? AppTheme.primaryAccent.withValues(alpha: 0.12)
+                          : AppTheme.cardBg),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: isMultiSelectMode
-                      ? (isMultiSelected ? AppTheme.primaryAccent : Colors.white12)
+                      ? (isMultiSelected
+                            ? AppTheme.primaryAccent
+                            : Colors.white12)
                       : (isSelected
-                          ? AppTheme.primaryAccent
-                          : Colors.white.withValues(alpha: 0.05)),
+                            ? AppTheme.primaryAccent
+                            : Colors.white.withValues(alpha: 0.05)),
                   width: tileSelected ? 1.5 : 1,
                 ),
                 boxShadow: tileSelected
@@ -644,12 +774,15 @@ class AudioTileWidget extends StatelessWidget {
                           color: AppTheme.primaryAccent.withValues(alpha: 0.25),
                           blurRadius: 8,
                           offset: const Offset(0, 2),
-                        )
+                        ),
                       ]
                     : [],
               ),
               child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
                 leading: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -715,16 +848,23 @@ class AudioTileWidget extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontWeight: tileSelected ? FontWeight.bold : FontWeight.w600,
+                          fontWeight: tileSelected
+                              ? FontWeight.bold
+                              : FontWeight.w600,
                           fontSize: 15,
-                          color: tileSelected ? AppTheme.primaryAccent : Colors.white,
+                          color: tileSelected
+                              ? AppTheme.primaryAccent
+                              : Colors.white,
                         ),
                       ),
                     ),
                     if (isSelected && !isMultiSelectMode)
                       Container(
                         margin: const EdgeInsets.only(left: 6),
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
                           color: AppTheme.primaryAccent,
                           borderRadius: BorderRadius.circular(4),
@@ -755,7 +895,10 @@ class AudioTileWidget extends StatelessWidget {
                     ),
                     if (audio.visibility != 'public')
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
                         margin: const EdgeInsets.only(left: 6),
                         decoration: BoxDecoration(
                           color: audio.visibility == 'private'
@@ -784,10 +927,12 @@ class AudioTileWidget extends StatelessWidget {
                             icon: Icon(
                               isSelected
                                   ? (isPlaying
-                                      ? Icons.pause_circle_filled_rounded
-                                      : Icons.play_circle_fill_rounded)
+                                        ? Icons.pause_circle_filled_rounded
+                                        : Icons.play_circle_fill_rounded)
                                   : Icons.play_arrow_rounded,
-                              color: isSelected ? AppTheme.primaryAccent : Colors.white70,
+                              color: isSelected
+                                  ? AppTheme.primaryAccent
+                                  : Colors.white70,
                               size: 28,
                             ),
                             onPressed: () {
@@ -806,7 +951,9 @@ class AudioTileWidget extends StatelessWidget {
                                       ? () async {
                                           final success = await onFetchMore!();
                                           if (success) {
-                                            audioHandler.appendQueue(playlistQueue);
+                                            audioHandler.appendQueue(
+                                              playlistQueue,
+                                            );
                                           }
                                           return success;
                                         }
@@ -816,7 +963,10 @@ class AudioTileWidget extends StatelessWidget {
                             },
                           ),
                           IconButton(
-                            icon: const Icon(Icons.more_vert, color: Colors.white70),
+                            icon: const Icon(
+                              Icons.more_vert,
+                              color: Colors.white70,
+                            ),
                             onPressed: () => _showOptionsMenu(context),
                           ),
                         ],

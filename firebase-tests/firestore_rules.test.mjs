@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { after, before, beforeEach, test } from 'node:test';
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+} from '@firebase/rules-unit-testing';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+
+const projectId = 'demo-tune-world-rules';
+const rules = readFileSync(fileURLToPath(new URL('../rules.json', import.meta.url)), 'utf8');
+let env;
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId,
+    firestore: { rules, host: '127.0.0.1', port: 8081 },
+  });
+});
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'users/alice'), { name: 'Alice', email: 'alice@example.com' });
+    await setDoc(doc(db, 'users/bob'), { name: 'Bob', email: 'bob@example.com' });
+    await setDoc(doc(db, 'audios/public-track'), {
+      name: 'Public track', nameLowercase: 'public track', userId: 'alice',
+      userName: 'Alice', audioUrl: 'https://media.example/track.mp3',
+      thumbnailImageUrl: '', visibility: 'public',
+    });
+    await setDoc(doc(db, 'audios/private-track'), {
+      name: 'Private track', nameLowercase: 'private track', userId: 'bob',
+      userName: 'Bob', audioUrl: 'https://media.example/private.mp3',
+      thumbnailImageUrl: '', visibility: 'private',
+    });
+    await setDoc(doc(db, 'playlists/alice-list'), {
+      name: 'Alice list', nameLowercase: 'alice list', userId: 'alice',
+      visibility: 'public', imageUrl: '',
+    });
+    await setDoc(doc(db, 'audioPlaylists/alice-list__public-track'), {
+      playlistId: 'alice-list', audioId: 'public-track',
+    });
+    await setDoc(doc(db, 'legacyAccountMappings/legacy-alice'), {
+      legacyId: 'legacy-alice', firebaseUid: 'alice',
+    });
+  });
+});
+
+after(async () => env?.cleanup());
+
+test('public audio can be read without sign-in', async () => {
+  const db = env.unauthenticatedContext().firestore();
+  await assertSucceeds(getDoc(doc(db, 'audios/public-track')));
+  await assertFails(getDoc(doc(db, 'audios/private-track')));
+});
+
+test('owner can edit own audio but cannot transfer ownership', async () => {
+  const db = env.authenticatedContext('alice', { email: 'alice@example.com' }).firestore();
+  await assertSucceeds(updateDoc(doc(db, 'audios/public-track'), { name: 'Updated title', nameLowercase: 'updated title' }));
+  await assertFails(updateDoc(doc(db, 'audios/public-track'), { userId: 'bob' }));
+});
+
+test('another user cannot create content in someone else’s name', async () => {
+  const db = env.authenticatedContext('bob', { email: 'bob@example.com' }).firestore();
+  await assertFails(setDoc(doc(db, 'audios/forged'), {
+    name: 'Forged', nameLowercase: 'forged', userId: 'alice', userName: 'Alice',
+    audioUrl: 'https://media.example/forged.mp3', thumbnailImageUrl: '', visibility: 'public',
+  }));
+});
+
+test('playlist owner can add a deterministic relation; other users cannot', async () => {
+  const ownerDb = env.authenticatedContext('alice').firestore();
+  const otherDb = env.authenticatedContext('bob').firestore();
+  const relation = doc(ownerDb, 'audioPlaylists/alice-list__public-track');
+  await assertSucceeds(deleteDoc(relation));
+  await assertSucceeds(setDoc(relation, { playlistId: 'alice-list', audioId: 'public-track' }));
+  await assertFails(setDoc(doc(ownerDb, 'audioPlaylists/alice-list__private-track'), {
+    playlistId: 'alice-list', audioId: 'private-track',
+  }));
+  await assertFails(setDoc(doc(otherDb, 'audioPlaylists/alice-list__private-track'), {
+    playlistId: 'alice-list', audioId: 'private-track',
+  }));
+});
+
+test('legacy account mappings are inaccessible to clients', async () => {
+  const db = env.authenticatedContext('alice').firestore();
+  await assertFails(getDoc(doc(db, 'legacyAccountMappings/legacy-alice')));
+  await assertFails(getDocs(query(collection(db, 'legacyAccountMappings'), where('firebaseUid', '==', 'alice'))));
+});

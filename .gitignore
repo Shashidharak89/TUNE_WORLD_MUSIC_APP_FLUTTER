@@ -27,11 +27,43 @@ migrate_working_dir/
 **/doc/api/
 **/ios/Flutter/.last_build_id
 .dart_tool/
+.packages
+.flutter-plugins
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/
 /build/
 /coverage/
+
+# Local Firebase CLI state and generated migration reports
+.firebase/
+/migration-report*.json
+
+# Local secrets and signing material. Keep example templates versioned.
+.env
+.env.*
+!.env.example
+!.env.example.*
+!.env.sample
+!.env.sample.*
+**/serviceAccountKey*.json
+**/*service-account*.json
+**/*firebase-adminsdk*.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# Machine-specific Flutter and Android paths/configuration
+**/local.properties
+**/Flutter/Generated.xcconfig
+**/Flutter/flutter_export_environment.sh
+**/Flutter/ephemeral/
+
+# JavaScript dependencies used by local tooling/tests
+node_modules/
 
 # Symbolication related
 app.*.symbols

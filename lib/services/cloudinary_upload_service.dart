@@ -20,11 +20,16 @@ class CloudinaryUploadService {
   static const int maxImageBytes = 10 * 1024 * 1024;
 
   static const Set<String> _audioExtensions = {
-    'mp3', 'm4a', 'aac', 'wav', 'ogg', 'oga', 'flac', 'opus',
+    'mp3',
+    'm4a',
+    'aac',
+    'wav',
+    'ogg',
+    'oga',
+    'flac',
+    'opus',
   };
-  static const Set<String> _imageExtensions = {
-    'jpg', 'jpeg', 'png', 'webp',
-  };
+  static const Set<String> _imageExtensions = {'jpg', 'jpeg', 'png', 'webp'};
 
   /// Uploads an audio file as a Cloudinary `video` resource. Cloudinary uses
   /// the video resource type for audio assets.
@@ -63,52 +68,65 @@ class CloudinaryUploadService {
     void Function(int bytesSent, int totalBytes)? onProgress,
   }) async {
     if (cloudName.isEmpty || uploadPreset.isEmpty) {
-      throw StateError('Cloudinary cloud name and unsigned preset are required.');
+      throw StateError(
+        'Cloudinary cloud name and unsigned preset are required.',
+      );
     }
     final extension = file.extension?.toLowerCase() ?? '';
     if (!supportedExtensions.contains(extension)) {
       throw FormatException('Unsupported .$extension file: ${file.name}');
     }
-    if (file.size <= 0) {
+    final fileLength = await file.length();
+    if (fileLength <= 0) {
       throw FormatException('The selected file is empty.');
     }
-    if (file.size > maxBytes) {
+    if (fileLength > maxBytes) {
       final limitMb = maxBytes ~/ (1024 * 1024);
       throw FormatException('File exceeds the $limitMb MB upload limit.');
     }
 
     final bytes = await file.readAsBytes();
     if (bytes.isEmpty || bytes.length > maxBytes) {
-      throw FormatException('The selected file is empty or exceeds the upload limit.');
+      throw FormatException(
+        'The selected file is empty or exceeds the upload limit.',
+      );
     }
 
-    final request = _MultipartRequestWithProgress(
-      'POST',
-      Uri.https(
-        'api.cloudinary.com',
-        '/v1_1/$cloudName/$resourceType/upload',
-      ),
-      onProgress: onProgress,
-    )
-      ..fields['upload_preset'] = uploadPreset
-      ..files.add(http.MultipartFile.fromBytes(
-        'file',
-        bytes,
-        filename: file.name,
-        contentType: _contentType(extension),
-      ));
+    final request =
+        _MultipartRequestWithProgress(
+            'POST',
+            Uri.https(
+              'api.cloudinary.com',
+              '/v1_1/$cloudName/$resourceType/upload',
+            ),
+            onProgress: onProgress,
+          )
+          ..fields['upload_preset'] = uploadPreset
+          ..files.add(
+            http.MultipartFile.fromBytes(
+              'file',
+              bytes,
+              filename: file.name,
+              contentType: _contentType(extension),
+            ),
+          );
 
     final streamed = await request.send().timeout(const Duration(minutes: 5));
     final response = await http.Response.fromStream(streamed);
     final body = jsonDecode(response.body);
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      final message = body is Map<String, dynamic>
-          ? body['error']?['message']?.toString()
+      final errorBody = body is Map<String, dynamic> ? body['error'] : null;
+      final message = errorBody is Map
+          ? errorBody['message']?.toString()
           : null;
-      throw Exception(message ?? 'Cloudinary upload failed (${response.statusCode}).');
+      throw Exception(
+        message ?? 'Cloudinary upload failed (${response.statusCode}).',
+      );
     }
     if (body is! Map<String, dynamic> || body['secure_url'] == null) {
-      throw const FormatException('Cloudinary returned an unexpected upload response.');
+      throw const FormatException(
+        'Cloudinary returned an unexpected upload response.',
+      );
     }
 
     return CloudinaryAsset(
@@ -159,11 +177,7 @@ class CloudinaryAsset {
 }
 
 class _MultipartRequestWithProgress extends http.MultipartRequest {
-  _MultipartRequestWithProgress(
-    super.method,
-    super.url, {
-    this.onProgress,
-  });
+  _MultipartRequestWithProgress(super.method, super.url, {this.onProgress});
 
   final void Function(int bytesSent, int totalBytes)? onProgress;
 

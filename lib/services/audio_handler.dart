@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math';
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
@@ -193,10 +192,8 @@ class TuneWorldAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       final url = currentAudio.audioUrl;
       if (url.startsWith('http://') || url.startsWith('https://')) {
         await _player.setUrl(url);
-      } else if (File(url).existsSync()) {
-        await _player.setFilePath(url);
       } else {
-        await _player.setUrl(url);
+        await _player.setFilePath(url);
       }
       await _player.play();
     } catch (e) {

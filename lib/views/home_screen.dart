@@ -1,9 +1,10 @@
-import 'dart:io';
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
+
 import '../providers/auth_provider.dart';
 import '../providers/audio_provider.dart';
 import '../providers/playlist_provider.dart';
@@ -13,6 +14,7 @@ import '../theme/app_theme.dart';
 import '../widgets/audio_tile_widget.dart';
 import '../widgets/playlist_card_widget.dart';
 import '../widgets/mini_player_widget.dart';
+import '../widgets/platform_file_image.dart';
 import 'auth_screen.dart';
 import 'playlist_details_screen.dart';
 import 'downloads_screen.dart';
@@ -75,7 +77,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final pProv = Provider.of<PlaylistProvider>(context, listen: false);
 
     if (!auth.isLoggedIn) {
-      Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen()));
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const AuthScreen()),
+      );
       return;
     }
 
@@ -107,7 +112,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const SizedBox(height: 16),
                     if (pProvider.isLoadingMy)
-                      const Center(child: CircularProgressIndicator(color: AppTheme.primaryAccent))
+                      const Center(
+                        child: CircularProgressIndicator(
+                          color: AppTheme.primaryAccent,
+                        ),
+                      )
                     else if (pProvider.myPlaylists.isEmpty)
                       const Center(
                         child: Text(
@@ -122,26 +131,37 @@ class _HomeScreenState extends State<HomeScreen> {
                           itemBuilder: (context, index) {
                             final pl = pProvider.myPlaylists[index];
                             return ListTile(
-                              leading: const Icon(Icons.playlist_add, color: AppTheme.primaryAccent),
-                              title: Text(pl.name, style: const TextStyle(color: Colors.white)),
+                              leading: const Icon(
+                                Icons.playlist_add,
+                                color: AppTheme.primaryAccent,
+                              ),
+                              title: Text(
+                                pl.name,
+                                style: const TextStyle(color: Colors.white),
+                              ),
                               subtitle: Text(
                                 'Visibility: ${pl.visibility.toUpperCase()}',
-                                style: const TextStyle(color: Colors.grey, fontSize: 12),
+                                style: const TextStyle(
+                                  color: Colors.grey,
+                                  fontSize: 12,
+                                ),
                               ),
                               onTap: () async {
                                 Navigator.pop(ctx);
-                                final success = await pProvider.bulkAddAudioToPlaylist(
-                                  token: auth.token!,
-                                  playlistId: pl.id,
-                                  audioIds: audioIds,
-                                );
+                                final success = await pProvider
+                                    .bulkAddAudioToPlaylist(
+                                      token: auth.token!,
+                                      playlistId: pl.id,
+                                      audioIds: audioIds,
+                                    );
                                 if (mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: Text(
                                         success
                                             ? 'Added ${audioIds.length} track(s) to "${pl.name}"'
-                                            : (pProvider.errorMessage ?? 'Failed to add tracks to playlist'),
+                                            : (pProvider.errorMessage ??
+                                                  'Failed to add tracks to playlist'),
                                       ),
                                     ),
                                   );
@@ -175,7 +195,10 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.cardBg,
-        title: const Text('Bulk Delete Audios', style: TextStyle(color: Colors.white)),
+        title: const Text(
+          'Bulk Delete Audios',
+          style: TextStyle(color: Colors.white),
+        ),
         content: Text(
           'Are you sure you want to delete ${audioIds.length} track(s)? Only audios uploaded by you will be deleted. This action cannot be undone.',
           style: const TextStyle(color: Colors.grey),
@@ -199,7 +222,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     content: Text(
                       success
                           ? 'Deleted ${audioIds.length} audio(s) successfully'
-                          : (audioProv.errorMessage ?? 'Failed to delete audios'),
+                          : (audioProv.errorMessage ??
+                                'Failed to delete audios'),
                     ),
                   ),
                 );
@@ -209,7 +233,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 });
               }
             },
-            child: const Text('Delete All', style: TextStyle(color: Colors.white)),
+            child: const Text(
+              'Delete All',
+              style: TextStyle(color: Colors.white),
+            ),
           ),
         ],
       ),
@@ -238,7 +265,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // File Picker Helpers (Multi-file audio selection support)
   Future<void> _pickAudioFiles() async {
-    final result = await FilePickerService.pickFiles(type: FileType.audio, allowMultiple: true);
+    final result = await FilePickerService.pickFiles(
+      type: FileType.audio,
+      allowMultiple: true,
+    );
     if (result.isNotEmpty) {
       setState(() {
         for (final picked in result) {
@@ -246,13 +276,18 @@ class _HomeScreenState extends State<HomeScreen> {
           if (autoTitle.contains('.')) {
             autoTitle = autoTitle.substring(0, autoTitle.lastIndexOf('.'));
           }
-          autoTitle = autoTitle.replaceAll('_', ' ').replaceAll('-', ' ').trim();
+          autoTitle = autoTitle
+              .replaceAll('_', ' ')
+              .replaceAll('-', ' ')
+              .trim();
 
-          _uploadQueue.add(UploadQueueItem(
-            audioFile: picked,
-            defaultTitle: autoTitle,
-            visibility: _uploadVisibility,
-          ));
+          _uploadQueue.add(
+            UploadQueueItem(
+              audioFile: picked,
+              defaultTitle: autoTitle,
+              visibility: _uploadVisibility,
+            ),
+          );
         }
       });
     }
@@ -272,7 +307,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final audioProv = Provider.of<AudioProvider>(context, listen: false);
 
     if (!auth.isLoggedIn) {
-      Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen()));
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const AuthScreen()),
+      );
       return;
     }
 
@@ -292,7 +330,9 @@ class _HomeScreenState extends State<HomeScreen> {
         });
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Please enter a title for all queued tracks.')),
+            const SnackBar(
+              content: Text('Please enter a title for all queued tracks.'),
+            ),
           );
         }
         return;
@@ -303,7 +343,8 @@ class _HomeScreenState extends State<HomeScreen> {
         item.progress = 0.0;
         item.progressPercentage = 0;
         item.error = null;
-        _batchStatusMessage = 'Uploading (${_uploadQueue.length} remaining): $title (0%)';
+        _batchStatusMessage =
+            'Uploading (${_uploadQueue.length} remaining): $title (0%)';
       });
 
       final success = await audioProv.uploadAudio(
@@ -320,7 +361,8 @@ class _HomeScreenState extends State<HomeScreen> {
               setState(() {
                 item.progress = p;
                 item.progressPercentage = pct;
-                _batchStatusMessage = 'Uploading (${_uploadQueue.length} remaining): $title ($pct%)';
+                _batchStatusMessage =
+                    'Uploading (${_uploadQueue.length} remaining): $title ($pct%)';
               });
             }
           }
@@ -344,7 +386,11 @@ class _HomeScreenState extends State<HomeScreen> {
         });
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Upload failed for "$title": ${audioProv.errorMessage}')),
+            SnackBar(
+              content: Text(
+                'Upload failed for "$title": ${audioProv.errorMessage}',
+              ),
+            ),
           );
         }
         break;
@@ -358,7 +404,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (_uploadQueue.isEmpty && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('All queued uploads completed successfully!')),
+        const SnackBar(
+          content: Text('All queued uploads completed successfully!'),
+        ),
       );
     }
   }
@@ -375,7 +423,10 @@ class _HomeScreenState extends State<HomeScreen> {
   void _showCreatePlaylistDialog() {
     final auth = Provider.of<AuthProvider>(context, listen: false);
     if (!auth.isLoggedIn) {
-      Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen()));
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const AuthScreen()),
+      );
       return;
     }
 
@@ -392,7 +443,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
             return AlertDialog(
               backgroundColor: AppTheme.cardBg,
-              title: const Text('Create New Playlist', style: TextStyle(color: Colors.white)),
+              title: const Text(
+                'Create New Playlist',
+                style: TextStyle(color: Colors.white),
+              ),
               content: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -404,7 +458,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         labelText: 'Playlist Name',
                         filled: true,
                         fillColor: AppTheme.background,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -416,15 +472,27 @@ class _HomeScreenState extends State<HomeScreen> {
                         labelText: 'Visibility',
                         filled: true,
                         fillColor: AppTheme.background,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                       items: const [
-                        DropdownMenuItem(value: 'public', child: Text('Public')),
-                        DropdownMenuItem(value: 'unlisted', child: Text('Unlisted')),
-                        DropdownMenuItem(value: 'private', child: Text('Private')),
+                        DropdownMenuItem(
+                          value: 'public',
+                          child: Text('Public'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'unlisted',
+                          child: Text('Unlisted'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'private',
+                          child: Text('Private'),
+                        ),
                       ],
                       onChanged: (val) {
-                        if (val != null) setDialogState(() => _playlistVisibility = val);
+                        if (val != null)
+                          setDialogState(() => _playlistVisibility = val);
                       },
                     ),
                     const SizedBox(height: 12),
@@ -434,8 +502,14 @@ class _HomeScreenState extends State<HomeScreen> {
                         setDialogState(() {});
                       },
                       icon: const Icon(Icons.image),
-                      label: Text(_selectedPlaylistCover != null ? 'Cover Selected' : 'Pick Cover Image'),
-                      style: ElevatedButton.styleFrom(backgroundColor: AppTheme.cardBgLight),
+                      label: Text(
+                        _selectedPlaylistCover != null
+                            ? 'Cover Selected'
+                            : 'Pick Cover Image',
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.cardBgLight,
+                      ),
                     ),
                     if (_selectedPlaylistCover != null) ...[
                       const SizedBox(height: 12),
@@ -445,23 +519,18 @@ class _HomeScreenState extends State<HomeScreen> {
                           width: 90,
                           height: 90,
                           decoration: BoxDecoration(
-                            border: Border.all(color: AppTheme.primaryAccent, width: 1.5),
+                            border: Border.all(
+                              color: AppTheme.primaryAccent,
+                              width: 1.5,
+                            ),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Stack(
                             children: [
                               Positioned.fill(
-                                child: _selectedPlaylistCover!.path != null && File(_selectedPlaylistCover!.path!).existsSync()
-                                    ? Image.file(File(_selectedPlaylistCover!.path!), fit: BoxFit.cover)
-                                    : FutureBuilder<Uint8List>(
-                                        future: _selectedPlaylistCover!.readAsBytes(),
-                                        builder: (context, snapshot) {
-                                          if (snapshot.hasData && snapshot.data != null) {
-                                            return Image.memory(snapshot.data!, fit: BoxFit.cover);
-                                          }
-                                          return const Center(child: CircularProgressIndicator(strokeWidth: 2));
-                                        },
-                                      ),
+                                child: PlatformFileImage(
+                                  file: _selectedPlaylistCover!,
+                                ),
                               ),
 
                               Positioned(
@@ -479,7 +548,11 @@ class _HomeScreenState extends State<HomeScreen> {
                                       color: Colors.redAccent,
                                       shape: BoxShape.circle,
                                     ),
-                                    child: const Icon(Icons.close, size: 14, color: Colors.white),
+                                    child: const Icon(
+                                      Icons.close,
+                                      size: 14,
+                                      color: Colors.white,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -495,13 +568,17 @@ class _HomeScreenState extends State<HomeScreen> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(color: Colors.grey),
+                  ),
                 ),
                 ElevatedButton(
                   onPressed: playlistProv.isCreating
                       ? null
                       : () async {
-                          if (_playlistNameController.text.trim().isEmpty) return;
+                          if (_playlistNameController.text.trim().isEmpty)
+                            return;
                           final success = await playlistProv.createPlaylist(
                             token: auth.token!,
                             name: _playlistNameController.text.trim(),
@@ -512,10 +589,18 @@ class _HomeScreenState extends State<HomeScreen> {
                             Navigator.pop(ctx);
                           }
                         },
-                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryAccent),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primaryAccent,
+                  ),
                   child: playlistProv.isCreating
                       ? const CircularProgressIndicator(color: Colors.black)
-                      : const Text('Create', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                      : const Text(
+                          'Create',
+                          style: TextStyle(
+                            color: Colors.black,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                 ),
               ],
             );
@@ -546,9 +631,15 @@ class _HomeScreenState extends State<HomeScreen> {
                     decoration: InputDecoration(
                       hintText: 'Search songs & music...',
                       hintStyle: const TextStyle(color: Colors.grey),
-                      prefixIcon: const Icon(Icons.search, color: AppTheme.primaryAccent),
+                      prefixIcon: const Icon(
+                        Icons.search,
+                        color: AppTheme.primaryAccent,
+                      ),
                       suffixIcon: IconButton(
-                        icon: const Icon(Icons.send, color: AppTheme.primaryAccent),
+                        icon: const Icon(
+                          Icons.send,
+                          color: AppTheme.primaryAccent,
+                        ),
                         onPressed: () {
                           audioProv.fetchPublicAudios(
                             page: 1,
@@ -588,20 +679,29 @@ class _HomeScreenState extends State<HomeScreen> {
                 SizedBox(
                   height: 170,
                   child: playlistProv.isLoadingPublic
-                      ? const Center(child: CircularProgressIndicator(color: AppTheme.primaryAccent))
+                      ? const Center(
+                          child: CircularProgressIndicator(
+                            color: AppTheme.primaryAccent,
+                          ),
+                        )
                       : playlistProv.publicPlaylists.isEmpty
-                          ? const Center(child: Text('No playlists found', style: TextStyle(color: Colors.grey)))
-                          : ListView.builder(
-                              padding: const EdgeInsets.symmetric(horizontal: 16),
-                              scrollDirection: Axis.horizontal,
-                              itemCount: playlistProv.publicPlaylists.length,
-                              itemBuilder: (context, index) {
-                                return PlaylistCardWidget(
-                                  playlist: playlistProv.publicPlaylists[index],
-                                  audioHandler: widget.audioHandler,
-                                );
-                              },
-                            ),
+                      ? const Center(
+                          child: Text(
+                            'No playlists found',
+                            style: TextStyle(color: Colors.grey),
+                          ),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          scrollDirection: Axis.horizontal,
+                          itemCount: playlistProv.publicPlaylists.length,
+                          itemBuilder: (context, index) {
+                            return PlaylistCardWidget(
+                              playlist: playlistProv.publicPlaylists[index],
+                              audioHandler: widget.audioHandler,
+                            );
+                          },
+                        ),
                 ),
 
                 const SizedBox(height: 24),
@@ -622,7 +722,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       Text(
                         'Page ${audioProv.publicPage} of ${audioProv.publicTotalPages}',
-                        style: const TextStyle(color: Colors.grey, fontSize: 12),
+                        style: const TextStyle(
+                          color: Colors.grey,
+                          fontSize: 12,
+                        ),
                       ),
                     ],
                   ),
@@ -632,50 +735,59 @@ class _HomeScreenState extends State<HomeScreen> {
                 audioProv.isLoadingPublic
                     ? const SizedBox(
                         height: 200,
-                        child: Center(child: CircularProgressIndicator(color: AppTheme.primaryAccent)),
+                        child: Center(
+                          child: CircularProgressIndicator(
+                            color: AppTheme.primaryAccent,
+                          ),
+                        ),
                       )
                     : audioProv.publicAudios.isEmpty
-                        ? const SizedBox(
-                            height: 150,
-                            child: Center(
-                              child: Text('No public songs available', style: TextStyle(color: Colors.grey)),
-                            ),
-                          )
-                        : ListView.builder(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            itemCount: audioProv.publicAudios.length,
-                            itemBuilder: (context, index) {
-                              final song = audioProv.publicAudios[index];
-                              return AudioTileWidget(
-                                audio: song,
-                                audioHandler: widget.audioHandler,
-                                playlistQueue: audioProv.publicAudios,
-                                index: index,
-                                onFetchMore: () => audioProv.loadMorePublicAudios(),
-                                isMultiSelectMode: _isMultiSelectMode,
-                                isMultiSelected: _selectedAudioIds.contains(song.id),
-                                onToggleSelect: () {
-                                  setState(() {
-                                    if (_selectedAudioIds.contains(song.id)) {
-                                      _selectedAudioIds.remove(song.id);
-                                      if (_selectedAudioIds.isEmpty) {
-                                        _isMultiSelectMode = false;
-                                      }
-                                    } else {
-                                      _selectedAudioIds.add(song.id);
-                                    }
-                                  });
-                                },
-                                onLongPress: () {
-                                  setState(() {
-                                    _isMultiSelectMode = true;
-                                    _selectedAudioIds.add(song.id);
-                                  });
-                                },
-                              );
-                            },
+                    ? const SizedBox(
+                        height: 150,
+                        child: Center(
+                          child: Text(
+                            'No public songs available',
+                            style: TextStyle(color: Colors.grey),
                           ),
+                        ),
+                      )
+                    : ListView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: audioProv.publicAudios.length,
+                        itemBuilder: (context, index) {
+                          final song = audioProv.publicAudios[index];
+                          return AudioTileWidget(
+                            audio: song,
+                            audioHandler: widget.audioHandler,
+                            playlistQueue: audioProv.publicAudios,
+                            index: index,
+                            onFetchMore: () => audioProv.loadMorePublicAudios(),
+                            isMultiSelectMode: _isMultiSelectMode,
+                            isMultiSelected: _selectedAudioIds.contains(
+                              song.id,
+                            ),
+                            onToggleSelect: () {
+                              setState(() {
+                                if (_selectedAudioIds.contains(song.id)) {
+                                  _selectedAudioIds.remove(song.id);
+                                  if (_selectedAudioIds.isEmpty) {
+                                    _isMultiSelectMode = false;
+                                  }
+                                } else {
+                                  _selectedAudioIds.add(song.id);
+                                }
+                              });
+                            },
+                            onLongPress: () {
+                              setState(() {
+                                _isMultiSelectMode = true;
+                                _selectedAudioIds.add(song.id);
+                              });
+                            },
+                          );
+                        },
+                      ),
 
                 // View More Songs Button
                 if (audioProv.publicPage < audioProv.publicTotalPages)
@@ -683,15 +795,31 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     child: Center(
                       child: audioProv.isLoadingMorePublic
-                          ? const CircularProgressIndicator(color: AppTheme.primaryAccent)
+                          ? const CircularProgressIndicator(
+                              color: AppTheme.primaryAccent,
+                            )
                           : ElevatedButton.icon(
                               onPressed: () => audioProv.loadMorePublicAudios(),
-                              icon: const Icon(Icons.expand_more, color: Colors.black),
-                              label: const Text('View More Songs', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                              icon: const Icon(
+                                Icons.expand_more,
+                                color: Colors.black,
+                              ),
+                              label: const Text(
+                                'View More Songs',
+                                style: TextStyle(
+                                  color: Colors.black,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: AppTheme.primaryAccent,
-                                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 24,
+                                  vertical: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
                               ),
                             ),
                     ),
@@ -729,26 +857,51 @@ class _HomeScreenState extends State<HomeScreen> {
                 Consumer<PlaylistProvider>(
                   builder: (context, pProv, child) {
                     if (pProv.isLoadingPublic) {
-                      return const Center(child: CircularProgressIndicator(color: AppTheme.primaryAccent));
+                      return const Center(
+                        child: CircularProgressIndicator(
+                          color: AppTheme.primaryAccent,
+                        ),
+                      );
                     }
                     return ListView.builder(
                       padding: const EdgeInsets.all(16),
-                      itemCount: pProv.publicPlaylists.length + (pProv.publicPage < pProv.publicTotalPages ? 1 : 0),
+                      itemCount:
+                          pProv.publicPlaylists.length +
+                          (pProv.publicPage < pProv.publicTotalPages ? 1 : 0),
                       itemBuilder: (context, index) {
                         if (index == pProv.publicPlaylists.length) {
                           return Padding(
                             padding: const EdgeInsets.symmetric(vertical: 16),
                             child: Center(
                               child: pProv.isLoadingMorePublic
-                                  ? const CircularProgressIndicator(color: AppTheme.primaryAccent)
+                                  ? const CircularProgressIndicator(
+                                      color: AppTheme.primaryAccent,
+                                    )
                                   : ElevatedButton.icon(
-                                      onPressed: () => pProv.loadMorePublicPlaylists(),
-                                      icon: const Icon(Icons.expand_more, color: Colors.black),
-                                      label: const Text('View More Playlists', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                                      onPressed: () =>
+                                          pProv.loadMorePublicPlaylists(),
+                                      icon: const Icon(
+                                        Icons.expand_more,
+                                        color: Colors.black,
+                                      ),
+                                      label: const Text(
+                                        'View More Playlists',
+                                        style: TextStyle(
+                                          color: Colors.black,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: AppTheme.primaryAccent,
-                                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 24,
+                                          vertical: 12,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            20,
+                                          ),
+                                        ),
                                       ),
                                     ),
                             ),
@@ -756,9 +909,14 @@ class _HomeScreenState extends State<HomeScreen> {
                         }
                         final pl = pProv.publicPlaylists[index];
                         return ListTile(
-                          contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 8,
+                            horizontal: 12,
+                          ),
                           tileColor: AppTheme.cardBg,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                           leading: ClipRRect(
                             borderRadius: BorderRadius.circular(8),
                             child: Container(
@@ -766,13 +924,34 @@ class _HomeScreenState extends State<HomeScreen> {
                               height: 50,
                               color: AppTheme.purpleAccent.withOpacity(0.3),
                               child: pl.imageUrl.isNotEmpty
-                                  ? Image.network(pl.imageUrl, fit: BoxFit.cover)
-                                  : const Icon(Icons.queue_music, color: AppTheme.primaryAccent),
+                                  ? Image.network(
+                                      pl.imageUrl,
+                                      fit: BoxFit.cover,
+                                    )
+                                  : const Icon(
+                                      Icons.queue_music,
+                                      color: AppTheme.primaryAccent,
+                                    ),
                             ),
                           ),
-                          title: Text(pl.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                          subtitle: Text('By ${pl.userName ?? "User"}', style: const TextStyle(color: Colors.grey, fontSize: 12)),
-                          trailing: const Icon(Icons.chevron_right, color: Colors.white70),
+                          title: Text(
+                            pl.name,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          subtitle: Text(
+                            'By ${pl.userName ?? "User"}',
+                            style: const TextStyle(
+                              color: Colors.grey,
+                              fontSize: 12,
+                            ),
+                          ),
+                          trailing: const Icon(
+                            Icons.chevron_right,
+                            color: Colors.white70,
+                          ),
                           onTap: () {
                             Navigator.push(
                               context,
@@ -795,21 +974,37 @@ class _HomeScreenState extends State<HomeScreen> {
                   Consumer<PlaylistProvider>(
                     builder: (context, pProv, child) {
                       if (pProv.isLoadingMy) {
-                        return const Center(child: CircularProgressIndicator(color: AppTheme.primaryAccent));
+                        return const Center(
+                          child: CircularProgressIndicator(
+                            color: AppTheme.primaryAccent,
+                          ),
+                        );
                       }
                       if (pProv.myPlaylists.isEmpty) {
                         return Center(
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const Icon(Icons.playlist_play, size: 64, color: Colors.grey),
+                              const Icon(
+                                Icons.playlist_play,
+                                size: 64,
+                                color: Colors.grey,
+                              ),
                               const SizedBox(height: 12),
-                              const Text('No personal playlists created yet', style: TextStyle(color: Colors.grey)),
+                              const Text(
+                                'No personal playlists created yet',
+                                style: TextStyle(color: Colors.grey),
+                              ),
                               const SizedBox(height: 16),
                               ElevatedButton(
                                 onPressed: _showCreatePlaylistDialog,
-                                style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryAccent),
-                                child: const Text('Create Playlist', style: TextStyle(color: Colors.black)),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppTheme.primaryAccent,
+                                ),
+                                child: const Text(
+                                  'Create Playlist',
+                                  style: TextStyle(color: Colors.black),
+                                ),
                               ),
                             ],
                           ),
@@ -818,22 +1013,44 @@ class _HomeScreenState extends State<HomeScreen> {
 
                       return ListView.builder(
                         padding: const EdgeInsets.all(16),
-                        itemCount: pProv.myPlaylists.length + (pProv.myPage < pProv.myTotalPages ? 1 : 0),
+                        itemCount:
+                            pProv.myPlaylists.length +
+                            (pProv.myPage < pProv.myTotalPages ? 1 : 0),
                         itemBuilder: (context, index) {
                           if (index == pProv.myPlaylists.length) {
                             return Padding(
                               padding: const EdgeInsets.symmetric(vertical: 16),
                               child: Center(
                                 child: pProv.isLoadingMoreMy
-                                    ? const CircularProgressIndicator(color: AppTheme.primaryAccent)
+                                    ? const CircularProgressIndicator(
+                                        color: AppTheme.primaryAccent,
+                                      )
                                     : ElevatedButton.icon(
-                                        onPressed: () => pProv.loadMoreMyPlaylists(auth.token!),
-                                        icon: const Icon(Icons.expand_more, color: Colors.black),
-                                        label: const Text('View More Playlists', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                                        onPressed: () => pProv
+                                            .loadMoreMyPlaylists(auth.token!),
+                                        icon: const Icon(
+                                          Icons.expand_more,
+                                          color: Colors.black,
+                                        ),
+                                        label: const Text(
+                                          'View More Playlists',
+                                          style: TextStyle(
+                                            color: Colors.black,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
                                         style: ElevatedButton.styleFrom(
-                                          backgroundColor: AppTheme.primaryAccent,
-                                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                                          backgroundColor:
+                                              AppTheme.primaryAccent,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 24,
+                                            vertical: 12,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              20,
+                                            ),
+                                          ),
                                         ),
                                       ),
                               ),
@@ -854,13 +1071,34 @@ class _HomeScreenState extends State<HomeScreen> {
                                   height: 50,
                                   color: AppTheme.purpleAccent.withOpacity(0.3),
                                   child: pl.imageUrl.isNotEmpty
-                                      ? Image.network(pl.imageUrl, fit: BoxFit.cover)
-                                      : const Icon(Icons.queue_music, color: AppTheme.primaryAccent),
+                                      ? Image.network(
+                                          pl.imageUrl,
+                                          fit: BoxFit.cover,
+                                        )
+                                      : const Icon(
+                                          Icons.queue_music,
+                                          color: AppTheme.primaryAccent,
+                                        ),
                                 ),
                               ),
-                              title: Text(pl.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                              subtitle: Text('Visibility: ${pl.visibility.toUpperCase()}', style: const TextStyle(color: AppTheme.primaryAccent, fontSize: 12)),
-                              trailing: const Icon(Icons.chevron_right, color: Colors.white70),
+                              title: Text(
+                                pl.name,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              subtitle: Text(
+                                'Visibility: ${pl.visibility.toUpperCase()}',
+                                style: const TextStyle(
+                                  color: AppTheme.primaryAccent,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              trailing: const Icon(
+                                Icons.chevron_right,
+                                color: Colors.white70,
+                              ),
                               onTap: () {
                                 Navigator.push(
                                   context,
@@ -899,11 +1137,19 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.cloud_upload_outlined, size: 80, color: AppTheme.primaryAccent),
+              const Icon(
+                Icons.cloud_upload_outlined,
+                size: 80,
+                color: AppTheme.primaryAccent,
+              ),
               const SizedBox(height: 16),
               const Text(
                 'Upload Music & Audio',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white),
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
               ),
               const SizedBox(height: 8),
               const Text(
@@ -914,14 +1160,28 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 24),
               ElevatedButton(
                 onPressed: () {
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen()));
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const AuthScreen()),
+                  );
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.primaryAccent,
-                  padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 32,
+                    vertical: 14,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
-                child: const Text('Login / Register', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                child: const Text(
+                  'Login / Register',
+                  style: TextStyle(
+                    color: Colors.black,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
             ],
           ),
@@ -940,7 +1200,11 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 const Text(
                   'Upload Music & Audio Queue',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white),
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 const Text(
@@ -955,15 +1219,25 @@ class _HomeScreenState extends State<HomeScreen> {
                     Expanded(
                       child: ElevatedButton.icon(
                         onPressed: _isBatchUploading ? null : _pickAudioFiles,
-                        icon: const Icon(Icons.library_add, color: Colors.black),
+                        icon: const Icon(
+                          Icons.library_add,
+                          color: Colors.black,
+                        ),
                         label: Text(
-                          _uploadQueue.isEmpty ? 'Select Audio Files' : 'Add More Files (${_uploadQueue.length})',
-                          style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+                          _uploadQueue.isEmpty
+                              ? 'Select Audio Files'
+                              : 'Add More Files (${_uploadQueue.length})',
+                          style: const TextStyle(
+                            color: Colors.black,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppTheme.primaryAccent,
                           padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                       ),
                     ),
@@ -971,22 +1245,37 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: ElevatedButton.icon(
-                          onPressed: _isBatchUploading ? null : _startBatchUpload,
+                          onPressed: _isBatchUploading
+                              ? null
+                              : _startBatchUpload,
                           icon: _isBatchUploading
                               ? const SizedBox(
                                   width: 18,
                                   height: 18,
-                                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                  child: CircularProgressIndicator(
+                                    color: Colors.white,
+                                    strokeWidth: 2,
+                                  ),
                                 )
-                              : const Icon(Icons.cloud_upload, color: Colors.white),
+                              : const Icon(
+                                  Icons.cloud_upload,
+                                  color: Colors.white,
+                                ),
                           label: Text(
-                            _isBatchUploading ? 'Uploading...' : 'Upload All (${_uploadQueue.length})',
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                            _isBatchUploading
+                                ? 'Uploading...'
+                                : 'Upload All (${_uploadQueue.length})',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Colors.green,
                             padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                           ),
                         ),
                       ),
@@ -1002,7 +1291,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     decoration: BoxDecoration(
                       color: AppTheme.primaryAccent.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.primaryAccent.withValues(alpha: 0.3)),
+                      border: Border.all(
+                        color: AppTheme.primaryAccent.withValues(alpha: 0.3),
+                      ),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1012,19 +1303,29 @@ class _HomeScreenState extends State<HomeScreen> {
                             const SizedBox(
                               width: 16,
                               height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primaryAccent),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppTheme.primaryAccent,
+                              ),
                             ),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
                                 _batchStatusMessage!,
-                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 10),
-                        const LinearProgressIndicator(color: AppTheme.primaryAccent, backgroundColor: Colors.white12),
+                        const LinearProgressIndicator(
+                          color: AppTheme.primaryAccent,
+                          backgroundColor: Colors.white12,
+                        ),
                       ],
                     ),
                   ),
@@ -1038,7 +1339,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       Text(
                         'Queued Files (${_uploadQueue.length})',
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
                       ),
                       TextButton.icon(
                         onPressed: _isBatchUploading
@@ -1051,8 +1356,15 @@ class _HomeScreenState extends State<HomeScreen> {
                                   _uploadQueue.clear();
                                 });
                               },
-                        icon: const Icon(Icons.clear_all, color: Colors.redAccent, size: 18),
-                        label: const Text('Clear Queue', style: TextStyle(color: Colors.redAccent)),
+                        icon: const Icon(
+                          Icons.clear_all,
+                          color: Colors.redAccent,
+                          size: 18,
+                        ),
+                        label: const Text(
+                          'Clear Queue',
+                          style: TextStyle(color: Colors.redAccent),
+                        ),
                       ),
                     ],
                   ),
@@ -1073,8 +1385,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             color: item.isUploading
                                 ? AppTheme.primaryAccent
                                 : item.error != null
-                                    ? Colors.redAccent
-                                    : Colors.white12,
+                                ? Colors.redAccent
+                                : Colors.white12,
                           ),
                         ),
                         child: Column(
@@ -1083,18 +1395,29 @@ class _HomeScreenState extends State<HomeScreen> {
                             // Header Row: File Name & Delete Icon
                             Row(
                               children: [
-                                const Icon(Icons.audio_file, color: AppTheme.primaryAccent),
+                                const Icon(
+                                  Icons.audio_file,
+                                  color: AppTheme.primaryAccent,
+                                ),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
                                     item.audioFile.name,
-                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                    ),
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                                 IconButton(
-                                  icon: const Icon(Icons.close, color: Colors.redAccent),
-                                  onPressed: _isBatchUploading && item.isUploading
+                                  icon: const Icon(
+                                    Icons.close,
+                                    color: Colors.redAccent,
+                                  ),
+                                  onPressed:
+                                      _isBatchUploading && item.isUploading
                                       ? null
                                       : () {
                                           setState(() {
@@ -1116,8 +1439,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                 labelText: 'Track Title',
                                 filled: true,
                                 fillColor: AppTheme.background,
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                  borderSide: BorderSide.none,
+                                ),
                               ),
                             ),
                             const SizedBox(height: 10),
@@ -1131,18 +1460,34 @@ class _HomeScreenState extends State<HomeScreen> {
                                 labelText: 'Visibility',
                                 filled: true,
                                 fillColor: AppTheme.background,
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                  borderSide: BorderSide.none,
+                                ),
                               ),
                               items: const [
-                                DropdownMenuItem(value: 'public', child: Text('Public (Visible to everyone)')),
-                                DropdownMenuItem(value: 'unlisted', child: Text('Unlisted (Accessible by link)')),
-                                DropdownMenuItem(value: 'private', child: Text('Private (Only me)')),
+                                DropdownMenuItem(
+                                  value: 'public',
+                                  child: Text('Public (Visible to everyone)'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'unlisted',
+                                  child: Text('Unlisted (Accessible by link)'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'private',
+                                  child: Text('Private (Only me)'),
+                                ),
                               ],
                               onChanged: _isBatchUploading
                                   ? null
                                   : (val) {
-                                      if (val != null) setState(() => item.visibility = val);
+                                      if (val != null)
+                                        setState(() => item.visibility = val);
                                     },
                             ),
                             const SizedBox(height: 10),
@@ -1151,15 +1496,30 @@ class _HomeScreenState extends State<HomeScreen> {
                             Row(
                               children: [
                                 OutlinedButton.icon(
-                                  onPressed: _isBatchUploading ? null : () => _pickQueueItemCover(item),
-                                  icon: const Icon(Icons.image, size: 18, color: AppTheme.primaryAccent),
+                                  onPressed: _isBatchUploading
+                                      ? null
+                                      : () => _pickQueueItemCover(item),
+                                  icon: const Icon(
+                                    Icons.image,
+                                    size: 18,
+                                    color: AppTheme.primaryAccent,
+                                  ),
                                   label: Text(
-                                    item.thumbnailFile != null ? 'Change Cover' : 'Select Cover Image',
-                                    style: const TextStyle(color: AppTheme.primaryAccent, fontSize: 12),
+                                    item.thumbnailFile != null
+                                        ? 'Change Cover'
+                                        : 'Select Cover Image',
+                                    style: const TextStyle(
+                                      color: AppTheme.primaryAccent,
+                                      fontSize: 12,
+                                    ),
                                   ),
                                   style: OutlinedButton.styleFrom(
-                                    side: const BorderSide(color: AppTheme.primaryAccent),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                    side: const BorderSide(
+                                      color: AppTheme.primaryAccent,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
                                   ),
                                 ),
                                 if (item.thumbnailFile != null) ...[
@@ -1169,20 +1529,20 @@ class _HomeScreenState extends State<HomeScreen> {
                                     child: Container(
                                       width: 44,
                                       height: 44,
-                                      color: AppTheme.purpleAccent.withValues(alpha: 0.3),
-                                      child: FutureBuilder<Uint8List>(
-                                        future: item.thumbnailFile!.readAsBytes(),
-                                        builder: (context, snapshot) {
-                                          if (snapshot.hasData && snapshot.data != null) {
-                                            return Image.memory(snapshot.data!, fit: BoxFit.cover);
-                                          }
-                                          return const Center(child: CircularProgressIndicator(strokeWidth: 2));
-                                        },
+                                      color: AppTheme.purpleAccent.withValues(
+                                        alpha: 0.3,
+                                      ),
+                                      child: PlatformFileImage(
+                                        file: item.thumbnailFile!,
                                       ),
                                     ),
                                   ),
                                   IconButton(
-                                    icon: const Icon(Icons.cancel, color: Colors.grey, size: 18),
+                                    icon: const Icon(
+                                      Icons.cancel,
+                                      color: Colors.grey,
+                                      size: 18,
+                                    ),
                                     onPressed: _isBatchUploading
                                         ? null
                                         : () {
@@ -1198,7 +1558,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             if (item.isUploading) ...[
                               const SizedBox(height: 12),
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(
                                     '${item.progressPercentage}% uploaded',
@@ -1222,7 +1583,10 @@ class _HomeScreenState extends State<HomeScreen> {
                               const SizedBox(height: 6),
                               Text(
                                 item.error!,
-                                style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+                                style: const TextStyle(
+                                  color: Colors.redAccent,
+                                  fontSize: 12,
+                                ),
                               ),
                             ],
                           ],
@@ -1238,12 +1602,23 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     const Text(
                       'My Uploads',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.refresh, color: AppTheme.primaryAccent),
+                      icon: const Icon(
+                        Icons.refresh,
+                        color: AppTheme.primaryAccent,
+                      ),
                       onPressed: () {
-                        audioProv.fetchMyAudios(token: auth.token!, page: 1, pageSize: 50);
+                        audioProv.fetchMyAudios(
+                          token: auth.token!,
+                          page: 1,
+                          pageSize: 50,
+                        );
                       },
                     ),
                   ],
@@ -1252,71 +1627,103 @@ class _HomeScreenState extends State<HomeScreen> {
 
                 // User Uploaded Records List (Responsive 97% Screen Width)
                 audioProv.isLoadingMy
-                    ? const Center(child: CircularProgressIndicator(color: AppTheme.primaryAccent))
+                    ? const Center(
+                        child: CircularProgressIndicator(
+                          color: AppTheme.primaryAccent,
+                        ),
+                      )
                     : audioProv.myAudios.isEmpty
-                        ? const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 24),
-                            child: Center(
-                              child: Text('No uploaded tracks found yet.', style: TextStyle(color: Colors.grey)),
-                            ),
-                          )
-                        : Column(
-                            children: [
-                              ListView.builder(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                itemCount: audioProv.myAudios.length,
-                                itemBuilder: (context, index) {
-                                  final audioItem = audioProv.myAudios[index];
-                                  return AudioTileWidget(
-                                    audio: audioItem,
-                                    audioHandler: widget.audioHandler,
-                                    playlistQueue: audioProv.myAudios,
-                                    index: index,
-                                    onFetchMore: () => audioProv.loadMoreMyAudios(auth.token!),
-                                    isMultiSelectMode: _isMultiSelectMode,
-                                    isMultiSelected: _selectedAudioIds.contains(audioItem.id),
-                                    onToggleSelect: () {
-                                      setState(() {
-                                        if (_selectedAudioIds.contains(audioItem.id)) {
-                                          _selectedAudioIds.remove(audioItem.id);
-                                          if (_selectedAudioIds.isEmpty) {
-                                            _isMultiSelectMode = false;
-                                          }
-                                        } else {
-                                          _selectedAudioIds.add(audioItem.id);
-                                        }
-                                      });
-                                    },
-                                    onLongPress: () {
-                                      setState(() {
-                                        _isMultiSelectMode = true;
-                                        _selectedAudioIds.add(audioItem.id);
-                                      });
-                                    },
-                                  );
+                    ? const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: Center(
+                          child: Text(
+                            'No uploaded tracks found yet.',
+                            style: TextStyle(color: Colors.grey),
+                          ),
+                        ),
+                      )
+                    : Column(
+                        children: [
+                          ListView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: audioProv.myAudios.length,
+                            itemBuilder: (context, index) {
+                              final audioItem = audioProv.myAudios[index];
+                              return AudioTileWidget(
+                                audio: audioItem,
+                                audioHandler: widget.audioHandler,
+                                playlistQueue: audioProv.myAudios,
+                                index: index,
+                                onFetchMore: () =>
+                                    audioProv.loadMoreMyAudios(auth.token!),
+                                isMultiSelectMode: _isMultiSelectMode,
+                                isMultiSelected: _selectedAudioIds.contains(
+                                  audioItem.id,
+                                ),
+                                onToggleSelect: () {
+                                  setState(() {
+                                    if (_selectedAudioIds.contains(
+                                      audioItem.id,
+                                    )) {
+                                      _selectedAudioIds.remove(audioItem.id);
+                                      if (_selectedAudioIds.isEmpty) {
+                                        _isMultiSelectMode = false;
+                                      }
+                                    } else {
+                                      _selectedAudioIds.add(audioItem.id);
+                                    }
+                                  });
                                 },
-                              ),
-                              if (audioProv.myPage < audioProv.myTotalPages)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 16),
-                                  child: Center(
-                                    child: audioProv.isLoadingMoreMy
-                                        ? const CircularProgressIndicator(color: AppTheme.primaryAccent)
-                                        : ElevatedButton.icon(
-                                            onPressed: () => audioProv.loadMoreMyAudios(auth.token!),
-                                            icon: const Icon(Icons.expand_more, color: Colors.black),
-                                            label: const Text('View More Uploads', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-                                            style: ElevatedButton.styleFrom(
-                                              backgroundColor: AppTheme.primaryAccent,
-                                              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                                onLongPress: () {
+                                  setState(() {
+                                    _isMultiSelectMode = true;
+                                    _selectedAudioIds.add(audioItem.id);
+                                  });
+                                },
+                              );
+                            },
+                          ),
+                          if (audioProv.myPage < audioProv.myTotalPages)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              child: Center(
+                                child: audioProv.isLoadingMoreMy
+                                    ? const CircularProgressIndicator(
+                                        color: AppTheme.primaryAccent,
+                                      )
+                                    : ElevatedButton.icon(
+                                        onPressed: () => audioProv
+                                            .loadMoreMyAudios(auth.token!),
+                                        icon: const Icon(
+                                          Icons.expand_more,
+                                          color: Colors.black,
+                                        ),
+                                        label: const Text(
+                                          'View More Uploads',
+                                          style: TextStyle(
+                                            color: Colors.black,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor:
+                                              AppTheme.primaryAccent,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 24,
+                                            vertical: 12,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              20,
                                             ),
                                           ),
-                                  ),
-                                ),
-                            ],
-                          ),
+                                        ),
+                                      ),
+                              ),
+                            ),
+                        ],
+                      ),
                 SizedBox(height: _isMultiSelectMode ? 160 : 80),
               ],
             ),
@@ -1342,7 +1749,11 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 20),
               Text(
                 auth.isLoggedIn ? auth.user!.name : 'Guest User',
-                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white),
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
               ),
               const SizedBox(height: 6),
               Text(
@@ -1353,25 +1764,44 @@ class _HomeScreenState extends State<HomeScreen> {
               if (!auth.isLoggedIn)
                 ElevatedButton.icon(
                   onPressed: () {
-                    Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen()));
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const AuthScreen()),
+                    );
                   },
                   icon: const Icon(Icons.login, color: Colors.black),
-                  label: const Text('Login / Register', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                  label: const Text(
+                    'Login / Register',
+                    style: TextStyle(
+                      color: Colors.black,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.primaryAccent,
                     minimumSize: const Size(double.infinity, 50),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                 )
               else
                 ElevatedButton.icon(
                   onPressed: () => auth.logout(),
                   icon: const Icon(Icons.logout, color: Colors.white),
-                  label: const Text('Logout Account', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  label: const Text(
+                    'Logout Account',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.redAccent.withValues(alpha: 0.8),
                     minimumSize: const Size(double.infinity, 50),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                 ),
             ],
@@ -1380,7 +1810,6 @@ class _HomeScreenState extends State<HomeScreen> {
       },
     );
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -1402,7 +1831,13 @@ class _HomeScreenState extends State<HomeScreen> {
           context: context,
           builder: (ctx) => AlertDialog(
             backgroundColor: AppTheme.cardBg,
-            title: const Text('Exit TuneWorld?', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            title: const Text(
+              'Exit TuneWorld?',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
             content: const Text(
               'Are you sure you want to exit the application?',
               style: TextStyle(color: Colors.grey),
@@ -1410,20 +1845,29 @@ class _HomeScreenState extends State<HomeScreen> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+                child: const Text(
+                  'Cancel',
+                  style: TextStyle(color: Colors.grey),
+                ),
               ),
               ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryAccent),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryAccent,
+                ),
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Exit', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                child: const Text(
+                  'Exit',
+                  style: TextStyle(
+                    color: Colors.black,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
             ],
           ),
         );
 
-        if (shouldExit == true) {
-          exit(0);
-        }
+        if (shouldExit == true && !kIsWeb) await SystemNavigator.pop();
       },
       child: Scaffold(
         backgroundColor: AppTheme.background,
@@ -1441,18 +1885,29 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 title: Text(
                   '${_selectedAudioIds.length} Selected',
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 actions: [
                   TextButton(
                     onPressed: () {
-                      final audioProv = Provider.of<AudioProvider>(context, listen: false);
-                      final currentList = _currentIndex == 0 ? audioProv.publicAudios : audioProv.myAudios;
+                      final audioProv = Provider.of<AudioProvider>(
+                        context,
+                        listen: false,
+                      );
+                      final currentList = _currentIndex == 0
+                          ? audioProv.publicAudios
+                          : audioProv.myAudios;
                       setState(() {
                         _selectedAudioIds.addAll(currentList.map((a) => a.id));
                       });
                     },
-                    child: const Text('Select All', style: TextStyle(color: AppTheme.primaryAccent)),
+                    child: const Text(
+                      'Select All',
+                      style: TextStyle(color: AppTheme.primaryAccent),
+                    ),
                   ),
                   TextButton(
                     onPressed: () {
@@ -1460,7 +1915,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         _selectedAudioIds.clear();
                       });
                     },
-                    child: const Text('Deselect All', style: TextStyle(color: Colors.grey)),
+                    child: const Text(
+                      'Deselect All',
+                      style: TextStyle(color: Colors.grey),
+                    ),
                   ),
                 ],
               )
@@ -1484,7 +1942,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(width: 10),
                     const Text(
                       'TuneWorld',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 20,
+                      ),
                     ),
                   ],
                 ),
@@ -1492,10 +1953,20 @@ class _HomeScreenState extends State<HomeScreen> {
                   if (!auth.isLoggedIn && !auth.isVerifying)
                     TextButton.icon(
                       onPressed: () {
-                        Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen()));
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const AuthScreen()),
+                        );
                       },
-                      icon: const Icon(Icons.login, color: AppTheme.primaryAccent, size: 18),
-                      label: const Text('Login', style: TextStyle(color: AppTheme.primaryAccent)),
+                      icon: const Icon(
+                        Icons.login,
+                        color: AppTheme.primaryAccent,
+                        size: 18,
+                      ),
+                      label: const Text(
+                        'Login',
+                        style: TextStyle(color: AppTheme.primaryAccent),
+                      ),
                     ),
                 ],
               ),
@@ -1517,10 +1988,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 right: 0,
                 bottom: 65,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: AppTheme.cardBg,
-                    border: const Border(top: BorderSide(color: Colors.white12)),
+                    border: const Border(
+                      top: BorderSide(color: Colors.white12),
+                    ),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withValues(alpha: 0.5),
@@ -1535,10 +2011,23 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: ElevatedButton.icon(
                           onPressed: _selectedAudioIds.isEmpty
                               ? null
-                              : () => _showBulkAddToPlaylistDialog(_selectedAudioIds.toList()),
-                          icon: const Icon(Icons.playlist_add, color: Colors.black),
-                          label: const Text('Add to Playlist', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-                          style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryAccent),
+                              : () => _showBulkAddToPlaylistDialog(
+                                  _selectedAudioIds.toList(),
+                                ),
+                          icon: const Icon(
+                            Icons.playlist_add,
+                            color: Colors.black,
+                          ),
+                          label: const Text(
+                            'Add to Playlist',
+                            style: TextStyle(
+                              color: Colors.black,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.primaryAccent,
+                          ),
                         ),
                       ),
                       if (auth.isLoggedIn) ...[
@@ -1547,10 +2036,23 @@ class _HomeScreenState extends State<HomeScreen> {
                           child: ElevatedButton.icon(
                             onPressed: _selectedAudioIds.isEmpty
                                 ? null
-                                : () => _confirmBulkDelete(_selectedAudioIds.toList()),
-                            icon: const Icon(Icons.delete_outline, color: Colors.white),
-                            label: const Text('Bulk Delete', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+                                : () => _confirmBulkDelete(
+                                    _selectedAudioIds.toList(),
+                                  ),
+                            icon: const Icon(
+                              Icons.delete_outline,
+                              color: Colors.white,
+                            ),
+                            label: const Text(
+                              'Bulk Delete',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.redAccent,
+                            ),
                           ),
                         ),
                       ],
@@ -1567,12 +2069,19 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
-        floatingActionButton: _currentIndex == 1 && auth.isLoggedIn && !_isMultiSelectMode
+        floatingActionButton:
+            _currentIndex == 1 && auth.isLoggedIn && !_isMultiSelectMode
             ? FloatingActionButton.extended(
                 onPressed: _showCreatePlaylistDialog,
                 backgroundColor: AppTheme.primaryAccent,
                 icon: const Icon(Icons.add, color: Colors.black),
-                label: const Text('Playlist', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                label: const Text(
+                  'Playlist',
+                  style: TextStyle(
+                    color: Colors.black,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               )
             : null,
         bottomNavigationBar: BottomNavigationBar(
@@ -1586,22 +2095,42 @@ class _HomeScreenState extends State<HomeScreen> {
               }
             });
             if (idx == 1 && auth.isLoggedIn) {
-              Provider.of<PlaylistProvider>(context, listen: false).fetchMyPlaylists(token: auth.token!, page: 1, pageSize: 50);
+              Provider.of<PlaylistProvider>(
+                context,
+                listen: false,
+              ).fetchMyPlaylists(token: auth.token!, page: 1, pageSize: 50);
             }
             if (idx == 3 && auth.isLoggedIn) {
-              Provider.of<AudioProvider>(context, listen: false).fetchMyAudios(token: auth.token!, page: 1, pageSize: 50);
+              Provider.of<AudioProvider>(
+                context,
+                listen: false,
+              ).fetchMyAudios(token: auth.token!, page: 1, pageSize: 50);
             }
           },
           items: const [
-            BottomNavigationBarItem(icon: Icon(Icons.explore_rounded), label: 'Discover'),
-            BottomNavigationBarItem(icon: Icon(Icons.queue_music_rounded), label: 'Playlists'),
-            BottomNavigationBarItem(icon: Icon(Icons.download_rounded), label: 'Downloads'),
-            BottomNavigationBarItem(icon: Icon(Icons.cloud_upload_rounded), label: 'Upload'),
-            BottomNavigationBarItem(icon: Icon(Icons.person_rounded), label: 'Profile'),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.explore_rounded),
+              label: 'Discover',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.queue_music_rounded),
+              label: 'Playlists',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.download_rounded),
+              label: 'Downloads',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.cloud_upload_rounded),
+              label: 'Upload',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.person_rounded),
+              label: 'Profile',
+            ),
           ],
         ),
       ),
     );
   }
 }
-

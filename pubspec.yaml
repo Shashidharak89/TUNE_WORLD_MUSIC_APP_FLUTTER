@@ -40,6 +40,11 @@ dependencies:
   just_audio: ^0.10.6
   audio_service: ^0.18.19
   file_picker: ^12.3.0
+  firebase_core: ^5.2.0
+  firebase_auth: ^7.1.0
+  cloud_firestore: ^7.2.0
+  google_sign_in: ^7.2.0
+  flutter_svg: ^2.5.1
 
 dev_dependencies:
   flutter_test:
@@ -63,6 +68,7 @@ flutter:
 
   assets:
     - logo/TuneWorld.png
+    - assets/google_g.svg
 
   # To add assets to your application, add an assets section, like this:
   # assets:

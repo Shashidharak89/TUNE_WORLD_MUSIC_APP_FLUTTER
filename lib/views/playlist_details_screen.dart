@@ -1,10 +1,9 @@
-import 'dart:io';
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import 'package:provider/provider.dart';
 
 import 'package:file_picker/file_picker.dart';
+
 import '../models/playlist_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/playlist_provider.dart';
@@ -12,7 +11,7 @@ import '../services/audio_handler.dart';
 import '../services/file_picker_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/audio_tile_widget.dart';
-
+import '../widgets/platform_file_image.dart';
 
 class PlaylistDetailsScreen extends StatefulWidget {
   final String playlistId;
@@ -63,7 +62,9 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Removed ${audioIds.length} song(s) from playlist')),
+        SnackBar(
+          content: Text('Removed ${audioIds.length} song(s) from playlist'),
+        ),
       );
       setState(() {
         _isMultiSelectMode = false;
@@ -107,7 +108,11 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                     ),
                     const SizedBox(height: 16),
                     if (pProvider.isLoadingMy)
-                      const Center(child: CircularProgressIndicator(color: AppTheme.primaryAccent))
+                      const Center(
+                        child: CircularProgressIndicator(
+                          color: AppTheme.primaryAccent,
+                        ),
+                      )
                     else if (pProvider.myPlaylists.isEmpty)
                       const Center(
                         child: Text(
@@ -122,26 +127,37 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                           itemBuilder: (context, index) {
                             final pl = pProvider.myPlaylists[index];
                             return ListTile(
-                              leading: const Icon(Icons.playlist_add, color: AppTheme.primaryAccent),
-                              title: Text(pl.name, style: const TextStyle(color: Colors.white)),
+                              leading: const Icon(
+                                Icons.playlist_add,
+                                color: AppTheme.primaryAccent,
+                              ),
+                              title: Text(
+                                pl.name,
+                                style: const TextStyle(color: Colors.white),
+                              ),
                               subtitle: Text(
                                 'Visibility: ${pl.visibility.toUpperCase()}',
-                                style: const TextStyle(color: Colors.grey, fontSize: 12),
+                                style: const TextStyle(
+                                  color: Colors.grey,
+                                  fontSize: 12,
+                                ),
                               ),
                               onTap: () async {
                                 Navigator.pop(ctx);
-                                final success = await pProvider.bulkAddAudioToPlaylist(
-                                  token: auth.token!,
-                                  playlistId: pl.id,
-                                  audioIds: audioIds,
-                                );
+                                final success = await pProvider
+                                    .bulkAddAudioToPlaylist(
+                                      token: auth.token!,
+                                      playlistId: pl.id,
+                                      audioIds: audioIds,
+                                    );
                                 if (mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: Text(
                                         success
                                             ? 'Added ${audioIds.length} track(s) to "${pl.name}"'
-                                            : (pProvider.errorMessage ?? 'Failed to add tracks to playlist'),
+                                            : (pProvider.errorMessage ??
+                                                  'Failed to add tracks to playlist'),
                                       ),
                                     ),
                                   );
@@ -217,7 +233,10 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
         builder: (context, setState) {
           return AlertDialog(
             backgroundColor: AppTheme.cardBg,
-            title: const Text('Edit Playlist', style: TextStyle(color: Colors.white)),
+            title: const Text(
+              'Edit Playlist',
+              style: TextStyle(color: Colors.white),
+            ),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -233,7 +252,9 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                         borderRadius: BorderRadius.circular(10),
                       ),
                       focusedBorder: OutlineInputBorder(
-                        borderSide: const BorderSide(color: AppTheme.primaryAccent),
+                        borderSide: const BorderSide(
+                          color: AppTheme.primaryAccent,
+                        ),
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
@@ -251,14 +272,22 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                         borderRadius: BorderRadius.circular(10),
                       ),
                       focusedBorder: OutlineInputBorder(
-                        borderSide: const BorderSide(color: AppTheme.primaryAccent),
+                        borderSide: const BorderSide(
+                          color: AppTheme.primaryAccent,
+                        ),
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
                     items: const [
                       DropdownMenuItem(value: 'public', child: Text('Public')),
-                      DropdownMenuItem(value: 'private', child: Text('Private')),
-                      DropdownMenuItem(value: 'unlisted', child: Text('Unlisted')),
+                      DropdownMenuItem(
+                        value: 'private',
+                        child: Text('Private'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'unlisted',
+                        child: Text('Unlisted'),
+                      ),
                     ],
                     onChanged: (val) {
                       if (val != null) setState(() => visibility = val);
@@ -267,22 +296,30 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                   const SizedBox(height: 16),
                   OutlinedButton.icon(
                     onPressed: () async {
-                      final res = await FilePickerService.pickFiles(type: FileType.image);
+                      final res = await FilePickerService.pickFiles(
+                        type: FileType.image,
+                      );
                       if (res.isNotEmpty) {
                         setState(() => selectedCover = res.first);
                       }
-
                     },
 
-                    icon: const Icon(Icons.image, color: AppTheme.primaryAccent),
+                    icon: const Icon(
+                      Icons.image,
+                      color: AppTheme.primaryAccent,
+                    ),
                     label: Text(
-                      selectedCover != null ? selectedCover!.name : 'Change Cover Image',
+                      selectedCover != null
+                          ? selectedCover!.name
+                          : 'Change Cover Image',
                       style: const TextStyle(color: Colors.white70),
                       overflow: TextOverflow.ellipsis,
                     ),
                     style: OutlinedButton.styleFrom(
                       side: const BorderSide(color: Colors.white24),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                   ),
                   if (selectedCover != null) ...[
@@ -293,23 +330,16 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                         width: 90,
                         height: 90,
                         decoration: BoxDecoration(
-                          border: Border.all(color: AppTheme.primaryAccent, width: 1.5),
+                          border: Border.all(
+                            color: AppTheme.primaryAccent,
+                            width: 1.5,
+                          ),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Stack(
                           children: [
                             Positioned.fill(
-                              child: selectedCover!.path != null && File(selectedCover!.path!).existsSync()
-                                  ? Image.file(File(selectedCover!.path!), fit: BoxFit.cover)
-                                  : FutureBuilder<Uint8List>(
-                                      future: selectedCover!.readAsBytes(),
-                                      builder: (context, snapshot) {
-                                        if (snapshot.hasData && snapshot.data != null) {
-                                          return Image.memory(snapshot.data!, fit: BoxFit.cover);
-                                        }
-                                        return const Center(child: CircularProgressIndicator(strokeWidth: 2));
-                                      },
-                                    ),
+                              child: PlatformFileImage(file: selectedCover!),
                             ),
 
                             Positioned(
@@ -327,7 +357,11 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                                     color: Colors.redAccent,
                                     shape: BoxShape.circle,
                                   ),
-                                  child: const Icon(Icons.close, size: 14, color: Colors.white),
+                                  child: const Icon(
+                                    Icons.close,
+                                    size: 14,
+                                    color: Colors.white,
+                                  ),
                                 ),
                               ),
                             ),
@@ -343,14 +377,25 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+                child: const Text(
+                  'Cancel',
+                  style: TextStyle(color: Colors.grey),
+                ),
               ),
               ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryAccent),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryAccent,
+                ),
                 onPressed: () async {
                   Navigator.pop(ctx);
-                  final auth = Provider.of<AuthProvider>(context, listen: false);
-                  final pProv = Provider.of<PlaylistProvider>(context, listen: false);
+                  final auth = Provider.of<AuthProvider>(
+                    context,
+                    listen: false,
+                  );
+                  final pProv = Provider.of<PlaylistProvider>(
+                    context,
+                    listen: false,
+                  );
 
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('Updating playlist...')),
@@ -370,13 +415,17 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                         content: Text(
                           success
                               ? 'Playlist updated successfully!'
-                              : (pProv.errorMessage ?? 'Failed to update playlist'),
+                              : (pProv.errorMessage ??
+                                    'Failed to update playlist'),
                         ),
                       ),
                     );
                   }
                 },
-                child: const Text('Save Changes', style: TextStyle(color: Colors.black)),
+                child: const Text(
+                  'Save Changes',
+                  style: TextStyle(color: Colors.black),
+                ),
               ),
             ],
           );
@@ -390,7 +439,10 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.cardBg,
-        title: const Text('Delete Playlist', style: TextStyle(color: Colors.white)),
+        title: const Text(
+          'Delete Playlist',
+          style: TextStyle(color: Colors.white),
+        ),
         content: Text(
           'Are you sure you want to permanently delete playlist "${playlist.name}"?',
           style: const TextStyle(color: Colors.grey),
@@ -405,7 +457,10 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
             onPressed: () async {
               Navigator.pop(ctx);
               final auth = Provider.of<AuthProvider>(context, listen: false);
-              final pProv = Provider.of<PlaylistProvider>(context, listen: false);
+              final pProv = Provider.of<PlaylistProvider>(
+                context,
+                listen: false,
+              );
 
               final success = await pProv.deletePlaylist(
                 token: auth.token!,
@@ -466,16 +521,24 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                 ),
                 title: Text(
                   '${_selectedAudioIds.length} Selected',
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 actions: [
                   TextButton(
                     onPressed: () {
                       setState(() {
-                        _selectedAudioIds.addAll(pProv.currentPlaylistAudios.map((a) => a.id));
+                        _selectedAudioIds.addAll(
+                          pProv.currentPlaylistAudios.map((a) => a.id),
+                        );
                       });
                     },
-                    child: const Text('Select All', style: TextStyle(color: AppTheme.primaryAccent)),
+                    child: const Text(
+                      'Select All',
+                      style: TextStyle(color: AppTheme.primaryAccent),
+                    ),
                   ),
                   TextButton(
                     onPressed: () {
@@ -483,13 +546,14 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                         _selectedAudioIds.clear();
                       });
                     },
-                    child: const Text('Deselect All', style: TextStyle(color: Colors.grey)),
+                    child: const Text(
+                      'Deselect All',
+                      style: TextStyle(color: Colors.grey),
+                    ),
                   ),
                 ],
               )
-            : AppBar(
-                title: const Text('Playlist Details'),
-              ),
+            : AppBar(title: const Text('Playlist Details')),
         body: Builder(
           builder: (context) {
             if (pProv.isLoadingDetails) {
@@ -504,7 +568,10 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                   padding: const EdgeInsets.all(24.0),
                   child: Text(
                     pProv.errorMessage!,
-                    style: const TextStyle(color: Colors.redAccent, fontSize: 16),
+                    style: const TextStyle(
+                      color: Colors.redAccent,
+                      fontSize: 16,
+                    ),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -514,7 +581,8 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
             final playlist = pProv.currentPlaylist;
             if (playlist == null) return const SizedBox.shrink();
 
-            final isOwner = auth.isLoggedIn &&
+            final isOwner =
+                auth.isLoggedIn &&
                 (auth.user?.id == playlist.userId ||
                     auth.user?.id == playlist.id ||
                     playlist.userId.isEmpty);
@@ -545,7 +613,9 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                                   color: AppTheme.cardBg,
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
-                                    color: AppTheme.primaryAccent.withValues(alpha: 0.2),
+                                    color: AppTheme.primaryAccent.withValues(
+                                      alpha: 0.2,
+                                    ),
                                   ),
                                 ),
                                 child: Column(
@@ -553,32 +623,43 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                                     Row(
                                       children: [
                                         ClipRRect(
-                                          borderRadius: BorderRadius.circular(12),
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
                                           child: Container(
                                             width: 65,
                                             height: 65,
-                                            color: AppTheme.purpleAccent.withValues(alpha: 0.3),
+                                            color: AppTheme.purpleAccent
+                                                .withValues(alpha: 0.3),
                                             child: playlist.imageUrl.isNotEmpty
                                                 ? Image.network(
                                                     playlist.imageUrl,
                                                     fit: BoxFit.cover,
-                                                    errorBuilder: (_, __, ___) => const Icon(
-                                                      Icons.queue_music,
-                                                      size: 32,
-                                                      color: AppTheme.primaryAccent,
-                                                    ),
+                                                    errorBuilder:
+                                                        (
+                                                          _,
+                                                          __,
+                                                          ___,
+                                                        ) => const Icon(
+                                                          Icons.queue_music,
+                                                          size: 32,
+                                                          color: AppTheme
+                                                              .primaryAccent,
+                                                        ),
                                                   )
                                                 : const Icon(
                                                     Icons.queue_music,
                                                     size: 32,
-                                                    color: AppTheme.primaryAccent,
+                                                    color:
+                                                        AppTheme.primaryAccent,
                                                   ),
                                           ),
                                         ),
                                         const SizedBox(width: 12),
                                         Expanded(
                                           child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
                                             children: [
                                               Text(
                                                 playlist.name,
@@ -593,19 +674,29 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                                               const SizedBox(height: 2),
                                               Text(
                                                 'Created by ${playlist.userName ?? "User"}',
-                                                style: const TextStyle(color: Colors.grey, fontSize: 12),
+                                                style: const TextStyle(
+                                                  color: Colors.grey,
+                                                  fontSize: 12,
+                                                ),
                                               ),
                                               const SizedBox(height: 4),
                                               Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 2,
+                                                    ),
                                                 decoration: BoxDecoration(
-                                                  color: AppTheme.primaryAccent.withValues(alpha: 0.15),
-                                                  borderRadius: BorderRadius.circular(6),
+                                                  color: AppTheme.primaryAccent
+                                                      .withValues(alpha: 0.15),
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
                                                 ),
                                                 child: Text(
                                                   'Visibility: ${playlist.visibility.toUpperCase()}',
                                                   style: const TextStyle(
-                                                    color: AppTheme.primaryAccent,
+                                                    color:
+                                                        AppTheme.primaryAccent,
                                                     fontSize: 10,
                                                     fontWeight: FontWeight.bold,
                                                   ),
@@ -619,12 +710,28 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               IconButton(
-                                                icon: const Icon(Icons.edit_outlined, color: AppTheme.primaryAccent, size: 20),
-                                                onPressed: () => _showEditPlaylistDialog(context, playlist),
+                                                icon: const Icon(
+                                                  Icons.edit_outlined,
+                                                  color: AppTheme.primaryAccent,
+                                                  size: 20,
+                                                ),
+                                                onPressed: () =>
+                                                    _showEditPlaylistDialog(
+                                                      context,
+                                                      playlist,
+                                                    ),
                                               ),
                                               IconButton(
-                                                icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
-                                                onPressed: () => _confirmDeletePlaylist(context, playlist),
+                                                icon: const Icon(
+                                                  Icons.delete_outline,
+                                                  color: Colors.redAccent,
+                                                  size: 20,
+                                                ),
+                                                onPressed: () =>
+                                                    _confirmDeletePlaylist(
+                                                      context,
+                                                      playlist,
+                                                    ),
                                               ),
                                             ],
                                           ),
@@ -636,7 +743,11 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                                       width: double.infinity,
                                       child: ElevatedButton.icon(
                                         onPressed: _playPlaylist,
-                                        icon: const Icon(Icons.play_arrow_rounded, color: Colors.black, size: 22),
+                                        icon: const Icon(
+                                          Icons.play_arrow_rounded,
+                                          color: Colors.black,
+                                          size: 22,
+                                        ),
                                         label: const Text(
                                           'Play Playlist',
                                           style: TextStyle(
@@ -646,10 +757,15 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                                           ),
                                         ),
                                         style: ElevatedButton.styleFrom(
-                                          backgroundColor: AppTheme.primaryAccent,
-                                          padding: const EdgeInsets.symmetric(vertical: 8),
+                                          backgroundColor:
+                                              AppTheme.primaryAccent,
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 8,
+                                          ),
                                           shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(10),
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -664,15 +780,27 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                                 style: const TextStyle(color: Colors.white),
                                 decoration: InputDecoration(
                                   hintText: 'Search songs in playlist...',
-                                  hintStyle: const TextStyle(color: Colors.grey, fontSize: 13),
-                                  prefixIcon: const Icon(Icons.search, color: AppTheme.primaryAccent),
+                                  hintStyle: const TextStyle(
+                                    color: Colors.grey,
+                                    fontSize: 13,
+                                  ),
+                                  prefixIcon: const Icon(
+                                    Icons.search,
+                                    color: AppTheme.primaryAccent,
+                                  ),
                                   suffixIcon: IconButton(
-                                    icon: const Icon(Icons.send, color: AppTheme.primaryAccent),
+                                    icon: const Icon(
+                                      Icons.send,
+                                      color: AppTheme.primaryAccent,
+                                    ),
                                     onPressed: () => _loadDetails(page: 1),
                                   ),
                                   filled: true,
                                   fillColor: AppTheme.cardBg,
-                                  contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 14),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    vertical: 0,
+                                    horizontal: 14,
+                                  ),
                                   border: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(10),
                                     borderSide: BorderSide.none,
@@ -694,7 +822,9 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                         )
                       : ListView.builder(
                           itemCount: pProv.currentPlaylistAudios.length + 1,
-                          padding: EdgeInsets.only(bottom: _isMultiSelectMode ? 160 : 120),
+                          padding: EdgeInsets.only(
+                            bottom: _isMultiSelectMode ? 160 : 120,
+                          ),
                           itemBuilder: (context, index) {
                             if (index == pProv.currentPlaylistAudios.length) {
                               // View More Button at bottom of list
@@ -706,28 +836,49 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                                       onPressed: pProv.isLoadingMoreDetails
                                           ? null
                                           : () {
-                                              final auth = Provider.of<AuthProvider>(context, listen: false);
+                                              final auth =
+                                                  Provider.of<AuthProvider>(
+                                                    context,
+                                                    listen: false,
+                                                  );
                                               pProv.loadMorePlaylistDetails(
                                                 token: auth.token,
                                                 playlistId: widget.playlistId,
-                                                search: _searchController.text.trim(),
+                                                search: _searchController.text
+                                                    .trim(),
                                               );
                                             },
-                                      icon: const Icon(Icons.expand_more, color: Colors.black),
+                                      icon: const Icon(
+                                        Icons.expand_more,
+                                        color: Colors.black,
+                                      ),
                                       label: pProv.isLoadingMoreDetails
                                           ? const SizedBox(
                                               width: 20,
                                               height: 20,
-                                              child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2),
+                                              child: CircularProgressIndicator(
+                                                color: Colors.black,
+                                                strokeWidth: 2,
+                                              ),
                                             )
                                           : const Text(
                                               'View More Songs',
-                                              style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+                                              style: TextStyle(
+                                                color: Colors.black,
+                                                fontWeight: FontWeight.bold,
+                                              ),
                                             ),
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: AppTheme.primaryAccent,
-                                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 24,
+                                          vertical: 12,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -745,7 +896,9 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                               playlistId: widget.playlistId,
                               isPlaylistOwner: isOwner,
                               isMultiSelectMode: _isMultiSelectMode,
-                              isMultiSelected: _selectedAudioIds.contains(song.id),
+                              isMultiSelected: _selectedAudioIds.contains(
+                                song.id,
+                              ),
                               onToggleSelect: () {
                                 setState(() {
                                   if (_selectedAudioIds.contains(song.id)) {
@@ -774,10 +927,15 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                     right: 0,
                     bottom: 10,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
                       decoration: BoxDecoration(
                         color: AppTheme.cardBg,
-                        border: const Border(top: BorderSide(color: Colors.white12)),
+                        border: const Border(
+                          top: BorderSide(color: Colors.white12),
+                        ),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(alpha: 0.5),
@@ -792,10 +950,23 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                             child: ElevatedButton.icon(
                               onPressed: _selectedAudioIds.isEmpty
                                   ? null
-                                  : () => _showBulkAddToPlaylistDialog(_selectedAudioIds.toList()),
-                              icon: const Icon(Icons.playlist_add, color: Colors.black),
-                              label: const Text('Add to Playlist', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-                              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryAccent),
+                                  : () => _showBulkAddToPlaylistDialog(
+                                      _selectedAudioIds.toList(),
+                                    ),
+                              icon: const Icon(
+                                Icons.playlist_add,
+                                color: Colors.black,
+                              ),
+                              label: const Text(
+                                'Add to Playlist',
+                                style: TextStyle(
+                                  color: Colors.black,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.primaryAccent,
+                              ),
                             ),
                           ),
                           if (isOwner) ...[
@@ -804,10 +975,23 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                               child: ElevatedButton.icon(
                                 onPressed: _selectedAudioIds.isEmpty
                                     ? null
-                                    : () => _bulkRemoveFromPlaylist(_selectedAudioIds.toList()),
-                                icon: const Icon(Icons.playlist_remove, color: Colors.white),
-                                label: const Text('Remove Selected', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                                style: ElevatedButton.styleFrom(backgroundColor: Colors.orangeAccent),
+                                    : () => _bulkRemoveFromPlaylist(
+                                        _selectedAudioIds.toList(),
+                                      ),
+                                icon: const Icon(
+                                  Icons.playlist_remove,
+                                  color: Colors.white,
+                                ),
+                                label: const Text(
+                                  'Remove Selected',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.orangeAccent,
+                                ),
                               ),
                             ),
                           ],

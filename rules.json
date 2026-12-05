@@ -1,82 +1,241 @@
-// Firestore Security Rules source (kept at the requested rules.json path).
-// This file contains Firebase Rules language, not JSON. It is a conservative
-// starter based on the Flutter models; verify field names against the backend
-// schema before deploying.
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ==============================
+    // COMMON FUNCTIONS
+    // ==============================
+
     function signedIn() {
       return request.auth != null;
     }
 
-    function owns(data) {
-      return signedIn() && data.userId == request.auth.uid;
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
     }
 
     function validVisibility(data) {
-      return data.visibility in ['public', 'private'];
+      return data.visibility in [
+        'public', 'unlisted', 'private'
+      ];
     }
 
+    function validName(data) {
+      return data.name is string &&
+             data.name.size() > 0;
+    }
+
+    function canReadAudio(data) {
+      return data.visibility in ['public', 'unlisted'] ||
+             isOwner(data.userId);
+    }
+
+    function canReadPlaylist(data) {
+      return data.visibility in ['public', 'unlisted'] ||
+             isOwner(data.userId);
+    }
+
+    function playlistOwned(playlistId) {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/playlists/$(playlistId)) &&
+        get(/databases/$(database)/documents/playlists/$(playlistId))
+          .data.userId == request.auth.uid;
+    }
+
+    function audioOwned(audioId) {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/audios/$(audioId)) &&
+        get(/databases/$(database)/documents/audios/$(audioId))
+          .data.userId == request.auth.uid;
+    }
+
+    // ==============================
+    // USERS
+    // ==============================
+
     match /users/{uid} {
-      allow read: if signedIn() && request.auth.uid == uid;
-      allow create: if signedIn()
-        && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly([
-          'name', 'email', 'photoUrl', 'createdAt'
-        ])
-        && request.resource.data.name is string
-        && request.resource.data.email is string;
-      allow update: if signedIn()
-        && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'photoUrl'
-        ])
-        && request.resource.data.name is string;
+
+      allow get: if isOwner(uid);
+      allow list: if false;
+
+      allow create: if isOwner(uid) &&
+        request.auth.token.email_verified == true &&
+        request.resource.data.keys().hasOnly([
+          'name',
+          'email',
+          'photoUrl',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        validName(request.resource.data) &&
+        request.resource.data.email ==
+          request.auth.token.email;
+
+      allow update: if isOwner(uid) &&
+        validName(request.resource.data) &&
+        request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'name',
+            'photoUrl',
+            'updatedAt'
+          ]);
+
       allow delete: if false;
     }
 
+    // ==============================
+    // AUDIOS
+    // ==============================
+
     match /audios/{audioId} {
-      allow read: if resource.data.visibility == 'public' || owns(resource.data);
-      allow create: if owns(request.resource.data)
-        && validVisibility(request.resource.data)
-        && request.resource.data.keys().hasOnly([
-          'id', 'name', 'userId', 'userName', 'audioUrl',
-          'thumbnailImageUrl', 'visibility', 'createdAt',
-          'cloudinaryPublicId', 'cloudinaryResourceType', 'duration', 'bytes'
-        ])
-        && request.resource.data.name is string
-        && request.resource.data.audioUrl is string;
-      allow update: if owns(resource.data)
-        && request.resource.data.userId == resource.data.userId
-        && validVisibility(request.resource.data)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'userName', 'audioUrl', 'thumbnailImageUrl', 'visibility',
-          'cloudinaryPublicId', 'cloudinaryResourceType', 'duration', 'bytes'
-        ]);
-      allow delete: if owns(resource.data);
+
+      allow get, list: if canReadAudio(resource.data);
+
+      allow create: if signedIn() &&
+        isOwner(request.resource.data.userId) &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        validVisibility(request.resource.data) &&
+        validName(request.resource.data) &&
+        request.resource.data.keys().hasOnly([
+          'name',
+          'nameLowercase',
+          'userId',
+          'userName',
+          'audioUrl',
+          'thumbnailImageUrl',
+          'thumbnailCloudinaryPublicId',
+          'visibility',
+          'createdAt',
+          'updatedAt',
+          'cloudinaryPublicId',
+          'cloudinaryResourceType',
+          'duration',
+          'bytes'
+        ]) &&
+        request.resource.data.audioUrl is string &&
+        request.resource.data.audioUrl.size() > 0;
+
+      allow update: if isOwner(resource.data.userId) &&
+        request.resource.data.userId == resource.data.userId &&
+        validVisibility(request.resource.data) &&
+        validName(request.resource.data) &&
+        request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'name',
+            'nameLowercase',
+            'userName',
+            'thumbnailImageUrl',
+            'thumbnailCloudinaryPublicId',
+            'visibility',
+            'updatedAt',
+            'cloudinaryPublicId',
+            'cloudinaryResourceType',
+            'duration',
+            'bytes'
+          ]);
+
+      allow delete: if isOwner(resource.data.userId);
     }
+
+    // ==============================
+    // PLAYLISTS
+    // ==============================
 
     match /playlists/{playlistId} {
-      allow read: if resource.data.visibility == 'public' || owns(resource.data);
-      allow create: if owns(request.resource.data)
-        && validVisibility(request.resource.data)
-        && request.resource.data.keys().hasOnly([
-          'id', 'name', 'visibility', 'userId', 'userName', 'imageUrl',
-          'createdAt', 'audioIds', 'cloudinaryPublicId'
-        ])
-        && request.resource.data.name is string;
-      allow update: if owns(resource.data)
-        && request.resource.data.userId == resource.data.userId
-        && validVisibility(request.resource.data)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'visibility', 'imageUrl', 'audioIds', 'cloudinaryPublicId'
+
+      allow get, list: if canReadPlaylist(resource.data);
+
+      allow create: if signedIn() &&
+        isOwner(request.resource.data.userId) &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        validVisibility(request.resource.data) &&
+        validName(request.resource.data) &&
+        request.resource.data.keys().hasOnly([
+          'name',
+          'nameLowercase',
+          'userId',
+          'userName',
+          'visibility',
+          'imageUrl',
+          'createdAt',
+          'updatedAt',
+          'cloudinaryPublicId'
         ]);
-      allow delete: if owns(resource.data);
+
+      allow update: if isOwner(resource.data.userId) &&
+        request.resource.data.userId == resource.data.userId &&
+        validVisibility(request.resource.data) &&
+        validName(request.resource.data) &&
+        request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'name',
+            'nameLowercase',
+            'visibility',
+            'imageUrl',
+            'updatedAt',
+            'cloudinaryPublicId'
+          ]);
+
+      allow delete: if isOwner(resource.data.userId);
     }
 
-    // Do not let clients claim legacy identity mappings or access unspecified
-    // collections. Add feature-specific matches only after the schema is known.
+    // ==============================
+    // AUDIO-PLAYLIST ASSOCIATIONS
+    // ==============================
+
+    match /audioPlaylists/{entryId} {
+
+      allow get, list: if
+        exists(/databases/$(database)/documents/playlists/$(resource.data.playlistId)) &&
+        canReadPlaylist(
+          get(/databases/$(database)/documents/playlists/$(resource.data.playlistId)).data
+        ) &&
+        exists(/databases/$(database)/documents/audios/$(resource.data.audioId)) &&
+        canReadAudio(
+          get(/databases/$(database)/documents/audios/$(resource.data.audioId)).data
+        );
+
+      allow create: if signedIn() &&
+        request.resource.data.keys().hasOnly([
+          'audioId',
+          'playlistId',
+          'createdAt'
+        ]) &&
+        request.resource.data.audioId is string &&
+        request.resource.data.playlistId is string &&
+        request.resource.data.createdAt is timestamp &&
+        entryId ==
+          request.resource.data.playlistId + '__' +
+          request.resource.data.audioId &&
+        playlistOwned(request.resource.data.playlistId) &&
+        exists(/databases/$(database)/documents/audios/$(request.resource.data.audioId)) &&
+        canReadAudio(
+          get(/databases/$(database)/documents/audios/$(request.resource.data.audioId)).data
+        );
+
+      allow update: if false;
+
+      allow delete: if signedIn() &&
+        (
+          playlistOwned(resource.data.playlistId) ||
+          audioOwned(resource.data.audioId)
+        );
+    }
+
+    // ==============================
+    // LEGACY ACCOUNT MAPPINGS
+    // ==============================
+
     match /legacyAccountMappings/{mappingId} {
+      allow read, write: if false;
+    }
+
+    // ==============================
+    // DENY EVERYTHING ELSE
+    // ==============================
+
+    match /{document=**} {
       allow read, write: if false;
     }
   }

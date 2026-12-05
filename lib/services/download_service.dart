@@ -1,73 +1,64 @@
 import 'dart:convert';
-import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../models/audio_model.dart';
+import 'download_storage.dart' as storage;
 
 class DownloadService {
   static const String _prefsKey = 'tuneworld_downloaded_tracks';
 
   // Get path to TuneWorld folder in Downloads directory
   static Future<String?> getTuneWorldDownloadDirPath() async {
-    if (kIsWeb) return null;
-
-    try {
-      if (Platform.isAndroid) {
-        final Directory downloadDir = Directory('/storage/emulated/0/Download/TuneWorld');
-        if (!await downloadDir.exists()) {
-          await downloadDir.create(recursive: true);
-        }
-        return downloadDir.path;
-      } else if (Platform.isIOS || Platform.isMacOS || Platform.isLinux || Platform.isWindows) {
-        final Directory systemDownload = Directory('${Platform.environment['HOME']}/Downloads/TuneWorld');
-        if (!await systemDownload.exists()) {
-          await systemDownload.create(recursive: true);
-        }
-        return systemDownload.path;
-      }
-    } catch (e) {
-      print('Error getting TuneWorld download path: $e');
-    }
-    return null;
+    return storage.getTuneWorldDownloadDirPath();
   }
 
   // Download audio track to disk and persist offline metadata
-  static Future<bool> downloadAudioTrack(AudioModel audio, {Function(double progress)? onProgress}) async {
+  static Future<bool> downloadAudioTrack(
+    AudioModel audio, {
+    Function(double progress)? onProgress,
+  }) async {
     try {
       final response = await http.get(Uri.parse(audio.audioUrl));
       if (response.statusCode != 200) {
-        throw Exception('Failed to download audio bytes (HTTP ${response.statusCode})');
+        throw Exception(
+          'Failed to download audio bytes (HTTP ${response.statusCode})',
+        );
       }
 
       final bytes = response.bodyBytes;
-      String sanitizedName = audio.name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
+      String sanitizedName = audio.name
+          .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
+          .trim();
       if (sanitizedName.isEmpty) sanitizedName = 'audio_${audio.id}';
 
       String localFilePath = audio.audioUrl;
       String localThumbnailPath = audio.thumbnailImageUrl;
 
-      if (!kIsWeb) {
-        final dirPath = await getTuneWorldDownloadDirPath();
-        if (dirPath != null) {
-          final ext = audio.audioUrl.toLowerCase().contains('.m4a') ? '.m4a' : '.mp3';
-          final file = File('$dirPath/$sanitizedName$ext');
-          await file.writeAsBytes(bytes);
-          localFilePath = file.path;
+      final ext = audio.audioUrl.toLowerCase().contains('.m4a')
+          ? '.m4a'
+          : '.mp3';
+      final savedAudio = await storage.saveDownload(
+        bytes,
+        '$sanitizedName$ext',
+      );
+      if (savedAudio != null) localFilePath = savedAudio;
 
-          // Also download thumbnail locally if available
-          if (audio.thumbnailImageUrl.isNotEmpty && audio.thumbnailImageUrl.startsWith('http')) {
-            try {
-              final thumbRes = await http.get(Uri.parse(audio.thumbnailImageUrl));
-              if (thumbRes.statusCode == 200) {
-                final thumbFile = File('$dirPath/.thumb_$sanitizedName.jpg');
-                await thumbFile.writeAsBytes(thumbRes.bodyBytes);
-                localThumbnailPath = thumbFile.path;
-              }
-            } catch (e) {
-              print('Thumbnail download warning: $e');
-            }
+      if (audio.thumbnailImageUrl.isNotEmpty &&
+          audio.thumbnailImageUrl.startsWith('http')) {
+        try {
+          final thumbRes = await http.get(Uri.parse(audio.thumbnailImageUrl));
+          if (thumbRes.statusCode == 200) {
+            final savedThumb = await storage.saveDownload(
+              thumbRes.bodyBytes,
+              '.thumb_$sanitizedName.jpg',
+            );
+            if (savedThumb != null) localThumbnailPath = savedThumb;
           }
+        } catch (e) {
+          debugPrint('Thumbnail download warning: $e');
         }
       }
 
@@ -118,24 +109,32 @@ class DownloadService {
         String localUrl = item['audioUrl'] ?? '';
         String localThumb = item['thumbnailImageUrl'] ?? '';
 
-        if (!kIsWeb && localUrl.startsWith('/') && !File(localUrl).existsSync()) {
+        if (!kIsWeb &&
+            localUrl.startsWith('/') &&
+            !await storage.localFileExists(localUrl)) {
           localUrl = item['remoteAudioUrl'] ?? localUrl;
         }
 
-        if (!kIsWeb && localThumb.startsWith('/') && !File(localThumb).existsSync()) {
+        if (!kIsWeb &&
+            localThumb.startsWith('/') &&
+            !await storage.localFileExists(localThumb)) {
           localThumb = item['remoteThumbnailUrl'] ?? localThumb;
         }
 
-        result.add(AudioModel(
-          id: item['id'] ?? '',
-          name: item['name'] ?? 'Downloaded Track',
-          userId: item['userId'] ?? '',
-          userName: item['userName'] ?? 'Tune World Artist',
-          audioUrl: localUrl,
-          thumbnailImageUrl: localThumb,
-          visibility: item['visibility'] ?? 'public',
-          createdAt: item['downloadedAt'] != null ? DateTime.tryParse(item['downloadedAt']) : null,
-        ));
+        result.add(
+          AudioModel(
+            id: item['id'] ?? '',
+            name: item['name'] ?? 'Downloaded Track',
+            userId: item['userId'] ?? '',
+            userName: item['userName'] ?? 'Tune World Artist',
+            audioUrl: localUrl,
+            thumbnailImageUrl: localThumb,
+            visibility: item['visibility'] ?? 'public',
+            createdAt: item['downloadedAt'] != null
+                ? DateTime.tryParse(item['downloadedAt'])
+                : null,
+          ),
+        );
       }
       return result;
     } catch (e) {
@@ -157,19 +156,11 @@ class DownloadService {
         final localUrl = list[index]['audioUrl'] ?? '';
         final localThumb = list[index]['thumbnailImageUrl'] ?? '';
 
-        if (!kIsWeb && localUrl.startsWith('/')) {
-          final file = File(localUrl);
-          if (await file.exists()) {
-            await file.delete();
-          }
-        }
+        if (!kIsWeb && localUrl.startsWith('/'))
+          await storage.deleteLocalFile(localUrl);
 
-        if (!kIsWeb && localThumb.startsWith('/')) {
-          final thumbFile = File(localThumb);
-          if (await thumbFile.exists()) {
-            await thumbFile.delete();
-          }
-        }
+        if (!kIsWeb && localThumb.startsWith('/'))
+          await storage.deleteLocalFile(localThumb);
 
         list.removeAt(index);
         await prefs.setString(_prefsKey, jsonEncode(list));
