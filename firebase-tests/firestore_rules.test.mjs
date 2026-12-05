@@ -181,6 +181,31 @@ test('playlist owner can add a deterministic relation; other users cannot', asyn
   }));
 });
 
+test('playlist owner can reorder a relation without changing its references', async () => {
+  const ownerDb = env.authenticatedContext('alice').firestore();
+  const otherDb = env.authenticatedContext('bob').firestore();
+  const relation = doc(ownerDb, 'audioPlaylists/alice-list__public-track');
+  await assertSucceeds(updateDoc(relation, { position: 2 }));
+  await assertFails(updateDoc(relation, { audioId: 'private-track' }));
+  await assertFails(updateDoc(
+    doc(otherDb, 'audioPlaylists/alice-list__public-track'),
+    { position: 3 },
+  ));
+});
+
+test('playlist owner can edit and delete their playlist only', async () => {
+  const ownerDb = env.authenticatedContext('alice').firestore();
+  const otherDb = env.authenticatedContext('bob').firestore();
+  await assertSucceeds(updateDoc(doc(ownerDb, 'playlists/alice-list'), {
+    name: 'Renamed list', nameLowercase: 'renamed list', updatedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(doc(otherDb, 'playlists/alice-list'), {
+    name: 'Hijacked list', nameLowercase: 'hijacked list',
+  }));
+  await assertSucceeds(deleteDoc(doc(ownerDb, 'playlists/alice-list')));
+  await assertFails(deleteDoc(doc(ownerDb, 'playlists/bob-private-list')));
+});
+
 test('legacy account mappings are inaccessible to clients', async () => {
   const db = env.authenticatedContext('alice').firestore();
   await assertFails(getDoc(doc(db, 'legacyAccountMappings/legacy-alice')));

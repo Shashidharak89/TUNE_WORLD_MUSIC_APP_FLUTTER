@@ -240,7 +240,22 @@ service cloud.firestore {
           get(/databases/$(database)/documents/audios/$(request.resource.data.audioId)).data
         );
 
-      allow update: if false;
+      // Playlist owners may reorder tracks, but cannot retarget a relation or
+      // change its creation time. The document ID and referenced records stay
+      // fixed, so this cannot be used to attach somebody else's private audio.
+      allow update: if playlistOwned(resource.data.playlistId) &&
+        request.resource.data.playlistId == resource.data.playlistId &&
+        request.resource.data.audioId == resource.data.audioId &&
+        ((!('createdAt' in resource.data) &&
+            !('createdAt' in request.resource.data)) ||
+          request.resource.data.createdAt == resource.data.createdAt) &&
+        request.resource.data.keys().hasOnly([
+          'audioId', 'playlistId', 'createdAt', 'position'
+        ]) &&
+        request.resource.data.position is int &&
+        request.resource.data.position > 0 &&
+        request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly(['position']);
 
       allow delete: if signedIn() &&
         (

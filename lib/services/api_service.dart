@@ -427,7 +427,7 @@ class ApiService {
         .where((audioId) => !existingIds.contains(audioId))
         .toList();
     if (writes.isEmpty) return;
-    var position = await _nextPlaylistPosition(playlistId) + writes.length - 1;
+    var position = await _nextPlaylistPosition(playlistId);
     for (final writeChunk in _chunks(writes, 400)) {
       final batch = _db.batch();
       for (final audioId in writeChunk) {
@@ -437,7 +437,7 @@ class ApiService {
             'playlistId': playlistId,
             'audioId': audioId,
             'createdAt': FieldValue.serverTimestamp(),
-            'position': position--,
+            'position': position++,
           },
         );
       }
@@ -468,21 +468,21 @@ class ApiService {
       ..sort((left, right) {
         final leftData = left.value.data();
         final rightData = right.value.data();
+        final leftPosition = leftData['position'];
+        final rightPosition = rightData['position'];
+        if (leftPosition is num && rightPosition is num) {
+          final byPosition = leftPosition.compareTo(rightPosition);
+          if (byPosition != 0) return byPosition;
+        }
         final leftCreatedAt = _asDate(leftData['createdAt']);
         final rightCreatedAt = _asDate(rightData['createdAt']);
         if (leftCreatedAt != null && rightCreatedAt != null) {
-          final byCreatedAt = rightCreatedAt.compareTo(leftCreatedAt);
+          final byCreatedAt = leftCreatedAt.compareTo(rightCreatedAt);
           if (byCreatedAt != 0) return byCreatedAt;
         } else if (leftCreatedAt != null) {
           return -1;
         } else if (rightCreatedAt != null) {
           return 1;
-        }
-        final leftPosition = leftData['position'];
-        final rightPosition = rightData['position'];
-        if (leftPosition is num && rightPosition is num) {
-          final byPosition = rightPosition.compareTo(leftPosition);
-          if (byPosition != 0) return byPosition;
         }
         return left.key.compareTo(right.key);
       });
@@ -598,9 +598,11 @@ class ApiService {
     required String audioId,
   }) async {
     _uid(token);
-    await _db
+    final ref = _db
         .collection('audioPlaylists')
-        .doc('${playlistId}__$audioId')
-        .delete();
+        .doc('${playlistId}__$audioId');
+    // Make retries idempotent; Firestore evaluates delete rules against
+    // resource.data, which is unavailable when the association is absent.
+    if ((await ref.get()).exists) await ref.delete();
   }
 }
