@@ -755,36 +755,10 @@ class AudioTileWidget extends StatelessWidget {
 
             return AnimatedContainer(
               duration: const Duration(milliseconds: 250),
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              decoration: BoxDecoration(
-                color: isMultiSelectMode
-                    ? (isMultiSelected
-                          ? AppTheme.primaryAccent.withValues(alpha: 0.2)
-                          : AppTheme.cardBg)
-                    : (isSelected
-                          ? AppTheme.primaryAccent.withValues(alpha: 0.12)
-                          : AppTheme.cardBg),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: isMultiSelectMode
-                      ? (isMultiSelected
-                            ? AppTheme.primaryAccent
-                            : Colors.white12)
-                      : (isSelected
-                            ? AppTheme.primaryAccent
-                            : Colors.white.withValues(alpha: 0.05)),
-                  width: tileSelected ? 1.5 : 1,
-                ),
-                boxShadow: tileSelected
-                    ? [
-                        BoxShadow(
-                          color: AppTheme.primaryAccent.withValues(alpha: 0.25),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ]
-                    : [],
-              ),
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              color: tileSelected
+                  ? AppTheme.primaryAccent.withValues(alpha: .10)
+                  : Colors.transparent,
               child: ListTile(
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 12,
@@ -807,7 +781,7 @@ class AudioTileWidget extends StatelessWidget {
                         ),
                       ),
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(4),
                       child: Stack(
                         alignment: Alignment.center,
                         children: [

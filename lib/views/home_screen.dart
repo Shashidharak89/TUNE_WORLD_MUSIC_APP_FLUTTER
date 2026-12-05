@@ -1960,7 +1960,10 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         );
 
-        if (shouldExit == true && !kIsWeb) await SystemNavigator.pop();
+        if (shouldExit == true && !kIsWeb) {
+          await widget.audioHandler.stop();
+          await SystemNavigator.pop();
+        }
       },
       child: Scaffold(
         drawer: Drawer(

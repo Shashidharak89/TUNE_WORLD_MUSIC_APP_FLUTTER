@@ -252,6 +252,7 @@ class TuneWorldAudioHandler extends BaseAudioHandler
   @override
   Future<void> stop() async {
     await _player.stop();
+    mediaItem.add(null);
     await super.stop();
   }
 

@@ -593,6 +593,33 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                   floatHeaderSlivers: true,
                   headerSliverBuilder: (context, innerBoxIsScrolled) {
                     return [
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
+                          child: Center(
+                            child: SizedBox.square(
+                              dimension:
+                                  (MediaQuery.sizeOf(context).width * .60)
+                                      .clamp(120.0, 280.0)
+                                      .toDouble(),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(5),
+                                child: playlist.imageUrl.isEmpty
+                                    ? const Icon(Icons.queue_music, size: 80)
+                                    : Image.network(
+                                        playlist.imageUrl,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) =>
+                                            const Icon(
+                                              Icons.queue_music,
+                                              size: 80,
+                                            ),
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                       SliverAppBar(
                         floating: true,
                         snap: true,
@@ -622,40 +649,6 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                                   children: [
                                     Row(
                                       children: [
-                                        ClipRRect(
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                          child: Container(
-                                            width: 65,
-                                            height: 65,
-                                            color: AppTheme.purpleAccent
-                                                .withValues(alpha: 0.3),
-                                            child: playlist.imageUrl.isNotEmpty
-                                                ? Image.network(
-                                                    playlist.imageUrl,
-                                                    fit: BoxFit.cover,
-                                                    errorBuilder:
-                                                        (
-                                                          _,
-                                                          __,
-                                                          ___,
-                                                        ) => const Icon(
-                                                          Icons.queue_music,
-                                                          size: 32,
-                                                          color: AppTheme
-                                                              .primaryAccent,
-                                                        ),
-                                                  )
-                                                : const Icon(
-                                                    Icons.queue_music,
-                                                    size: 32,
-                                                    color:
-                                                        AppTheme.primaryAccent,
-                                                  ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 12),
                                         Expanded(
                                           child: Column(
                                             crossAxisAlignment:
@@ -664,7 +657,7 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                                               Text(
                                                 playlist.name,
                                                 style: const TextStyle(
-                                                  fontSize: 16,
+                                                  fontSize: 24,
                                                   fontWeight: FontWeight.bold,
                                                   color: Colors.white,
                                                 ),
