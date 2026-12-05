@@ -26,6 +26,20 @@ service cloud.firestore {
              data.name.size() > 0;
     }
 
+    function validAudioMetadata(data) {
+      return (!('mediaType' in data) || data.mediaType == 'audio') &&
+        (!('mimeType' in data) || data.mimeType in [
+          'audio/aac', 'audio/aiff', 'audio/amr', 'audio/flac',
+          'audio/mp4', 'audio/mpeg', 'audio/ogg', 'audio/opus',
+          'audio/wav', 'audio/webm'
+        ]) &&
+        (!('cloudinaryResourceType' in data) ||
+          data.cloudinaryResourceType == 'video') &&
+        (!('bytes' in data) || (data.bytes is int && data.bytes >= 0)) &&
+        (!('duration' in data) || data.duration == null ||
+          ((data.duration is int || data.duration is float) && data.duration >= 0));
+    }
+
     function canReadAudio(data) {
       return data.visibility in ['public', 'unlisted'] ||
              isOwner(data.userId);
@@ -97,6 +111,7 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
         validVisibility(request.resource.data) &&
         validName(request.resource.data) &&
+        validAudioMetadata(request.resource.data) &&
         request.resource.data.keys().hasOnly([
           'name',
           'nameLowercase',
@@ -111,7 +126,9 @@ service cloud.firestore {
           'cloudinaryPublicId',
           'cloudinaryResourceType',
           'duration',
-          'bytes'
+          'bytes',
+          'mediaType',
+          'mimeType'
         ]) &&
         request.resource.data.audioUrl is string &&
         request.resource.data.audioUrl.size() > 0;
@@ -120,6 +137,7 @@ service cloud.firestore {
         request.resource.data.userId == resource.data.userId &&
         validVisibility(request.resource.data) &&
         validName(request.resource.data) &&
+        validAudioMetadata(request.resource.data) &&
         request.resource.data.diff(resource.data)
           .affectedKeys().hasOnly([
             'name',
@@ -132,7 +150,9 @@ service cloud.firestore {
             'cloudinaryPublicId',
             'cloudinaryResourceType',
             'duration',
-            'bytes'
+            'bytes',
+            'mediaType',
+            'mimeType'
           ]);
 
       allow delete: if isOwner(resource.data.userId);
@@ -200,11 +220,15 @@ service cloud.firestore {
         request.resource.data.keys().hasOnly([
           'audioId',
           'playlistId',
-          'createdAt'
+          'createdAt',
+          'position'
         ]) &&
         request.resource.data.audioId is string &&
         request.resource.data.playlistId is string &&
         request.resource.data.createdAt is timestamp &&
+        (!('position' in request.resource.data) ||
+          (request.resource.data.position is int &&
+            request.resource.data.position > 0)) &&
         entryId ==
           request.resource.data.playlistId + '__' +
           request.resource.data.audioId &&

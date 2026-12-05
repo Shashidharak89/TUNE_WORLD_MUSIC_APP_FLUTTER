@@ -7,6 +7,12 @@ class AudioModel {
   final String thumbnailImageUrl;
   final String visibility;
   final DateTime? createdAt;
+  final String mediaType;
+  final String? mimeType;
+  final String? cloudinaryPublicId;
+  final String? cloudinaryResourceType;
+  final int? bytes;
+  final double? duration;
 
   AudioModel({
     required this.id,
@@ -17,6 +23,12 @@ class AudioModel {
     required this.thumbnailImageUrl,
     required this.visibility,
     this.createdAt,
+    this.mediaType = 'audio',
+    this.mimeType,
+    this.cloudinaryPublicId,
+    this.cloudinaryResourceType,
+    this.bytes,
+    this.duration,
   });
 
   factory AudioModel.fromJson(Map<String, dynamic> json) {
@@ -41,6 +53,14 @@ class AudioModel {
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'])
           : null,
+      mediaType: json['mediaType'] ?? 'audio',
+      mimeType: json['mimeType'],
+      cloudinaryPublicId: json['cloudinaryPublicId'],
+      cloudinaryResourceType: json['cloudinaryResourceType'],
+      bytes: json['bytes'] is num ? (json['bytes'] as num).toInt() : null,
+      duration: json['duration'] is num
+          ? (json['duration'] as num).toDouble()
+          : null,
     );
   }
 
@@ -54,6 +74,13 @@ class AudioModel {
       'thumbnailImageUrl': thumbnailImageUrl,
       'visibility': visibility,
       'createdAt': createdAt?.toIso8601String(),
+      'mediaType': mediaType,
+      if (mimeType != null) 'mimeType': mimeType,
+      if (cloudinaryPublicId != null) 'cloudinaryPublicId': cloudinaryPublicId,
+      if (cloudinaryResourceType != null)
+        'cloudinaryResourceType': cloudinaryResourceType,
+      if (bytes != null) 'bytes': bytes,
+      if (duration != null) 'duration': duration,
     };
   }
 }

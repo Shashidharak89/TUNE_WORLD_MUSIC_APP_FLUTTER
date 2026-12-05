@@ -133,7 +133,9 @@ class CloudinaryUploadService {
       secureUrl: body['secure_url'].toString(),
       publicId: body['public_id']?.toString() ?? '',
       resourceType: body['resource_type']?.toString() ?? resourceType,
-      format: body['format']?.toString() ?? extension,
+      // Only expose a MIME type when Cloudinary returned the stored format.
+      // The file extension is a request hint, not verified asset metadata.
+      format: body['format']?.toString() ?? '',
       bytes: (body['bytes'] as num?)?.toInt() ?? bytes.length,
       duration: (body['duration'] as num?)?.toDouble(),
     );
@@ -174,6 +176,24 @@ class CloudinaryAsset {
   final String format;
   final int bytes;
   final double? duration;
+
+  String? get audioMimeType {
+    const types = {
+      'aac': 'audio/aac',
+      'aif': 'audio/aiff',
+      'aiff': 'audio/aiff',
+      'amr': 'audio/amr',
+      'flac': 'audio/flac',
+      'm4a': 'audio/mp4',
+      'mp3': 'audio/mpeg',
+      'oga': 'audio/ogg',
+      'ogg': 'audio/ogg',
+      'opus': 'audio/opus',
+      'wav': 'audio/wav',
+      'webm': 'audio/webm',
+    };
+    return types[format.toLowerCase()];
+  }
 }
 
 class _MultipartRequestWithProgress extends http.MultipartRequest {

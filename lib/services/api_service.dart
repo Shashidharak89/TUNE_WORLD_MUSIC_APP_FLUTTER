@@ -176,10 +176,12 @@ class ApiService {
       'visibility': _normalizeVisibility(visibility),
       'cloudinaryPublicId': audio.publicId,
       'cloudinaryResourceType': audio.resourceType,
-      'duration': audio.duration,
+      'mediaType': 'audio',
       'bytes': audio.bytes,
       'createdAt': now,
       'updatedAt': now,
+      if (audio.duration != null) 'duration': audio.duration,
+      if (audio.audioMimeType != null) 'mimeType': audio.audioMimeType,
     });
     onProgress?.call(totalBytes, totalBytes);
     return AudioModel(
@@ -191,6 +193,12 @@ class ApiService {
       thumbnailImageUrl: thumbnail?.secureUrl ?? '',
       visibility: _normalizeVisibility(visibility),
       createdAt: DateTime.now(),
+      mediaType: 'audio',
+      mimeType: audio.audioMimeType,
+      cloudinaryPublicId: audio.publicId,
+      cloudinaryResourceType: audio.resourceType,
+      bytes: audio.bytes,
+      duration: audio.duration,
     );
   }
 
@@ -381,11 +389,28 @@ class ApiService {
       throw StateError('Playlist or audio was not found.');
     final ref = _db.collection('audioPlaylists').doc('${playlistId}__$audioId');
     if ((await ref.get()).exists) return;
+    final position = await _nextPlaylistPosition(playlistId);
     await ref.set({
       'playlistId': playlistId,
       'audioId': audioId,
       'createdAt': FieldValue.serverTimestamp(),
+      'position': position,
     });
+  }
+
+  static Future<int> _nextPlaylistPosition(String playlistId) async {
+    final relations = await _db
+        .collection('audioPlaylists')
+        .where('playlistId', isEqualTo: playlistId)
+        .get();
+    var highest = 0;
+    for (final relation in relations.docs) {
+      final position = relation.data()['position'];
+      if (position is num && position.toInt() > highest) {
+        highest = position.toInt();
+      }
+    }
+    return highest + 1;
   }
 
   static Future<void> bulkAddAudioToPlaylist({
@@ -394,30 +419,37 @@ class ApiService {
     required List<String> audioIds,
   }) async {
     _uid(token);
-    for (final chunk in _chunks(audioIds.toSet().toList(), 100)) {
+    final uniqueAudioIds = audioIds.toSet().toList();
+    final existingIds = <String>{};
+    for (final chunk in _chunks(uniqueAudioIds, 100)) {
       final existing = await _db
           .collection('audioPlaylists')
           .where('playlistId', isEqualTo: playlistId)
           .where('audioId', whereIn: chunk)
           .get();
-      final existingIds = existing.docs
-          .map((doc) => doc.data()['audioId'] as String)
-          .toSet();
-      final writes = chunk.where((id) => !existingIds.contains(id)).toList();
-      for (final writeChunk in _chunks(writes, 400)) {
-        final batch = _db.batch();
-        for (final audioId in writeChunk) {
-          batch.set(
-            _db.collection('audioPlaylists').doc('${playlistId}__$audioId'),
-            {
-              'playlistId': playlistId,
-              'audioId': audioId,
-              'createdAt': FieldValue.serverTimestamp(),
-            },
-          );
-        }
-        await batch.commit();
+      existingIds.addAll(
+        existing.docs.map((doc) => doc.data()['audioId'] as String),
+      );
+    }
+    final writes = uniqueAudioIds
+        .where((audioId) => !existingIds.contains(audioId))
+        .toList();
+    if (writes.isEmpty) return;
+    var position = await _nextPlaylistPosition(playlistId) + writes.length - 1;
+    for (final writeChunk in _chunks(writes, 400)) {
+      final batch = _db.batch();
+      for (final audioId in writeChunk) {
+        batch.set(
+          _db.collection('audioPlaylists').doc('${playlistId}__$audioId'),
+          {
+            'playlistId': playlistId,
+            'audioId': audioId,
+            'createdAt': FieldValue.serverTimestamp(),
+            'position': position--,
+          },
+        );
       }
+      await batch.commit();
     }
   }
 
@@ -440,8 +472,30 @@ class ApiService {
         .where('playlistId', isEqualTo: playlistId)
         .orderBy('createdAt', descending: true);
     final links = await relationQuery.get();
-    final ids = links.docs
-        .map((doc) => doc.data()['audioId'] as String)
+    final orderedLinks = links.docs.asMap().entries.toList()
+      ..sort((left, right) {
+        final leftData = left.value.data();
+        final rightData = right.value.data();
+        final leftCreatedAt = _asDate(leftData['createdAt']);
+        final rightCreatedAt = _asDate(rightData['createdAt']);
+        if (leftCreatedAt != null && rightCreatedAt != null) {
+          final byCreatedAt = rightCreatedAt.compareTo(leftCreatedAt);
+          if (byCreatedAt != 0) return byCreatedAt;
+        } else if (leftCreatedAt != null) {
+          return -1;
+        } else if (rightCreatedAt != null) {
+          return 1;
+        }
+        final leftPosition = leftData['position'];
+        final rightPosition = rightData['position'];
+        if (leftPosition is num && rightPosition is num) {
+          final byPosition = rightPosition.compareTo(leftPosition);
+          if (byPosition != 0) return byPosition;
+        }
+        return left.key.compareTo(right.key);
+      });
+    final ids = orderedLinks
+        .map((entry) => entry.value.data()['audioId'] as String)
         .toList();
     final audioById = <String, Map<String, dynamic>>{};
     for (final chunk in _chunks(ids, 30)) {

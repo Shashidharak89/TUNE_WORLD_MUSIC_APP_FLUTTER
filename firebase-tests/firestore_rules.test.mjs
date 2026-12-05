@@ -15,6 +15,7 @@ import {
   getDocs,
   query,
   setDoc,
+  serverTimestamp,
   updateDoc,
   where,
 } from 'firebase/firestore';
@@ -81,17 +82,71 @@ test('another user cannot create content in someone else’s name', async () => 
   }));
 });
 
+test('audio creation validates optional application media metadata', async () => {
+  const db = env.authenticatedContext('alice', { email: 'alice@example.com' }).firestore();
+  await assertSucceeds(setDoc(doc(db, 'audios/valid-metadata'), {
+    name: 'Valid metadata', nameLowercase: 'valid metadata', userId: 'alice',
+    userName: 'Alice', audioUrl: 'https://media.example/valid.m4a',
+    thumbnailImageUrl: '', visibility: 'public', mediaType: 'audio',
+    mimeType: 'audio/mp4', cloudinaryResourceType: 'video', bytes: 1024,
+    duration: 3.25,
+  }));
+  await assertSucceeds(setDoc(doc(db, 'audios/legacy-client'), {
+    name: 'Older client', nameLowercase: 'older client', userId: 'alice',
+    userName: 'Alice', audioUrl: 'https://media.example/older.mp3',
+    thumbnailImageUrl: '', visibility: 'public',
+  }));
+  await assertFails(setDoc(doc(db, 'audios/wrong-media-type'), {
+    name: 'Wrong media', nameLowercase: 'wrong media', userId: 'alice',
+    userName: 'Alice', audioUrl: 'https://media.example/wrong.m4a',
+    thumbnailImageUrl: '', visibility: 'public', mediaType: 'video',
+  }));
+  await assertFails(setDoc(doc(db, 'audios/wrong-mime'), {
+    name: 'Wrong MIME', nameLowercase: 'wrong mime', userId: 'alice',
+    userName: 'Alice', audioUrl: 'https://media.example/wrong.mp3',
+    thumbnailImageUrl: '', visibility: 'public', mediaType: 'audio',
+    mimeType: 'application/octet-stream',
+  }));
+  await assertFails(setDoc(doc(db, 'audios/wrong-resource-type'), {
+    name: 'Wrong resource', nameLowercase: 'wrong resource', userId: 'alice',
+    userName: 'Alice', audioUrl: 'https://media.example/wrong.mp3',
+    thumbnailImageUrl: '', visibility: 'public', mediaType: 'audio',
+    cloudinaryResourceType: 'audio',
+  }));
+});
+
+test('legacy audio without mediaType remains editable until metadata migration', async () => {
+  const db = env.authenticatedContext('alice', { email: 'alice@example.com' }).firestore();
+  await assertSucceeds(updateDoc(doc(db, 'audios/public-track'), {
+    name: 'Edited legacy track', nameLowercase: 'edited legacy track',
+  }));
+  await assertFails(updateDoc(doc(db, 'audios/public-track'), { mediaType: 'video' }));
+});
+
 test('playlist owner can add a deterministic relation; other users cannot', async () => {
   const ownerDb = env.authenticatedContext('alice').firestore();
   const otherDb = env.authenticatedContext('bob').firestore();
   const relation = doc(ownerDb, 'audioPlaylists/alice-list__public-track');
   await assertSucceeds(deleteDoc(relation));
-  await assertSucceeds(setDoc(relation, { playlistId: 'alice-list', audioId: 'public-track' }));
+  await assertSucceeds(setDoc(relation, {
+    playlistId: 'alice-list', audioId: 'public-track', createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(deleteDoc(relation));
+  await assertFails(setDoc(relation, {
+    playlistId: 'alice-list', audioId: 'public-track', createdAt: serverTimestamp(),
+    position: 0,
+  }));
+  await assertSucceeds(setDoc(relation, {
+    playlistId: 'alice-list', audioId: 'public-track', createdAt: serverTimestamp(),
+    position: 1,
+  }));
   await assertFails(setDoc(doc(ownerDb, 'audioPlaylists/alice-list__private-track'), {
-    playlistId: 'alice-list', audioId: 'private-track',
+    playlistId: 'alice-list', audioId: 'private-track', createdAt: serverTimestamp(),
+    position: 1,
   }));
   await assertFails(setDoc(doc(otherDb, 'audioPlaylists/alice-list__private-track'), {
-    playlistId: 'alice-list', audioId: 'private-track',
+    playlistId: 'alice-list', audioId: 'private-track', createdAt: serverTimestamp(),
+    position: 1,
   }));
 });
 
