@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' show Color;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
@@ -11,7 +12,8 @@ Future<AudioHandler> initAudioService() async {
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'com.tuneworld.app.channel.audio',
       androidNotificationChannelName: 'Tune World Music Playback',
-      androidNotificationOngoing: true,
+      notificationColor: Color(0xFF404040),
+      androidNotificationOngoing: false,
       androidStopForegroundOnPause: true,
       androidNotificationIcon: 'drawable/ic_tune_notification',
       androidShowNotificationBadge: true,
@@ -219,6 +221,8 @@ class TuneWorldAudioHandler extends BaseAudioHandler
     final item = MediaItem(
       id: currentAudio.id.isNotEmpty ? currentAudio.id : currentAudio.audioUrl,
       title: currentAudio.name,
+      displayTitle: currentAudio.name,
+      displaySubtitle: currentAudio.userName ?? 'Tune World',
       artist: currentAudio.userName ?? 'Tune World Artist',
       album: 'Tune World',
       artUri: currentAudio.thumbnailImageUrl.isNotEmpty
