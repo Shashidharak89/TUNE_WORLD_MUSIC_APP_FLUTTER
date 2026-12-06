@@ -56,17 +56,14 @@ class _MiniPlayerState extends State<MiniPlayerWidget> {
                     },
                     child: InkWell(
                       onTap: () {
-                        final media = MediaQuery.of(context);
                         showModalBottomSheet<void>(
                           context: context,
                           isScrollControlled: true,
                           showDragHandle: false,
-                          constraints: BoxConstraints.tight(media.size),
+                          useSafeArea: true,
+                          constraints: BoxConstraints.tight(MediaQuery.sizeOf(context)),
                           shape: const RoundedRectangleBorder(),
-                          builder: (_) => MediaQuery(
-                            data: media,
-                            child: PlayerScreen(audioHandler: audioHandler),
-                          ),
+                          builder: (_) => PlayerScreen(audioHandler: audioHandler),
                         );
                       },
                       child: Padding(
