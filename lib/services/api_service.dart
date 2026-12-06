@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:file_picker/file_picker.dart';
 
@@ -133,7 +134,11 @@ class ApiService {
     final effectiveCount = (await query.count().get()).count ?? 0;
 
     return {
-      responseKey: pageDocs.map(_documentMap).toList(),
+      responseKey: pageDocs.map((doc) {
+        final data = _documentMap(doc);
+        _audioCache[doc.id] = AudioModel.fromJson(data);
+        return data;
+      }).toList(),
       'pagination': {
         'page': safePage,
         'pageSize': safePageSize,
@@ -171,6 +176,83 @@ class ApiService {
     search: search,
     ownerUid: _uid(token),
   );
+
+  static final Map<String, AudioModel> _audioCache = {};
+  static final Map<String, List<String>> _sourceIdCache = {};
+  static List<AudioModel> cachedAudios(List<String> ids) =>
+      ids.map((id) => _audioCache[id]).whereType<AudioModel>().toList();
+
+  static Future<List<AudioModel>> getAudiosByIds(List<String> ids) async {
+    final missing = ids.where((id) => !_audioCache.containsKey(id)).toSet();
+    for (final batch in _chunks(missing.toList(), 30)) {
+      final snapshots = await Future.wait(
+        batch.map((id) async {
+          try {
+            return await _db.collection('audios').doc(id).get();
+          } on FirebaseException catch (error) {
+            if (error.code == 'permission-denied' || error.code == 'not-found')
+              return null;
+            rethrow;
+          }
+        }),
+      );
+      for (final doc
+          in snapshots.whereType<DocumentSnapshot<Map<String, dynamic>>>()) {
+        if (doc?.exists == true)
+          _audioCache[doc!.id] = AudioModel.fromJson(_documentMap(doc));
+      }
+    }
+    return ids.map((id) => _audioCache[id]).whereType<AudioModel>().toList();
+  }
+
+  static Future<List<String>> eligibleAudioIds(
+    String source, {
+    String? token,
+  }) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? 'guest';
+    final key = '$uid:$source';
+    final cached = _sourceIdCache[key];
+    if (cached != null) return cached;
+    List<String> ids = [];
+    if (source == likedPlaylistId) {
+      final likes = await _likes(_uid(token)).get();
+      ids = likes.docs.map((like) => like['audioId'] as String).toList();
+    } else if (source.startsWith('playlist:')) {
+      final links = await _db
+          .collection('audioPlaylists')
+          .where('playlistId', isEqualTo: source.substring(9))
+          .orderBy('createdAt')
+          .get();
+      ids = links.docs.map((link) => link['audioId'] as String).toList();
+    } else {
+      var query = _db
+          .collection('audios')
+          .where('visibility', isEqualTo: 'public')
+          .orderBy('createdAt');
+      final docs = await query.get();
+      ids = docs.docs.map((doc) => doc.id).toList();
+      if (token != null) {
+        final own = await _db
+            .collection('audios')
+            .where('userId', isEqualTo: _uid(token))
+            .get();
+        ids.addAll(own.docs.map((doc) => doc.id));
+      }
+    }
+    _sourceIdCache[key] = ids.toSet().toList();
+    return _sourceIdCache[key]!;
+  }
+
+  static Future<List<String>> eligiblePlaylistAudioIds(
+    String playlistId,
+  ) async {
+    final links = await _db
+        .collection('audioPlaylists')
+        .where('playlistId', isEqualTo: playlistId)
+        .orderBy('createdAt')
+        .get();
+    return links.docs.map((link) => link['audioId'] as String).toList();
+  }
 
   static Future<AudioModel> uploadAudio({
     required String token,
@@ -595,6 +677,7 @@ class ApiService {
       for (final doc in snapshots) {
         if (!doc.exists) continue;
         audioById[doc.id] = _documentMap(doc);
+        _audioCache[doc.id] = AudioModel.fromJson(audioById[doc.id]!);
       }
     }
     var audios = ids

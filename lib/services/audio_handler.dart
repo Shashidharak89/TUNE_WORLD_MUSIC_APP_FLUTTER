@@ -1,3 +1,11 @@
+import 'dart:convert';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../services/api_service.dart';
+
 import 'dart:math';
 import 'dart:async';
 
@@ -34,6 +42,57 @@ class TuneWorldAudioHandler extends BaseAudioHandler
   bool _isShuffle = false;
   final Set<int> _playedIndices = {};
   final List<int> _shuffleHistory = [];
+  final Map<String, List<String>> _orderCache = {};
+  int? _historyCursor;
+  bool _repeatAll = false;
+  bool _smartShuffle = false;
+  List<AudioModel>? Function(String source)? recommendationProvider;
+  final Set<String> _hydratingSources = {};
+
+  void setSmartShuffle(bool enabled) {
+    _smartShuffle = enabled;
+    if (enabled && _isShuffle) _insertRecommendations();
+    _broadcastState();
+  }
+
+  void _insertRecommendations() {
+    final recommendations = recommendationProvider?.call(_source) ?? const [];
+    final known = _playlist.map((song) => song.id).toSet();
+    final fresh = recommendations.where((song) => known.add(song.id)).toList();
+    if (fresh.isEmpty) return;
+    final insertion = _currentIndex + 1;
+    _playlist.insertAll(insertion, fresh);
+    _playedIndices
+      ..clear()
+      ..add(_currentIndex);
+    _shuffleHistory
+      ..clear()
+      ..add(_currentIndex);
+    _remainingIds = List.generate(_playlist.length, (index) => index)
+      ..remove(_currentIndex);
+    _fisherYates(_remainingIds);
+    _updateQueueItems();
+  }
+
+  final _random = Random.secure();
+  void _fisherYates<T>(List<T> values) {
+    for (var i = values.length - 1; i > 0; i--) {
+      final j = _random.nextInt(i + 1);
+      final value = values[i];
+      values[i] = values[j];
+      values[j] = value;
+    }
+  }
+
+  List<int> _remainingIds = [];
+  List<String> get playedIds => _playedIndices
+      .where((i) => i < _playlist.length)
+      .map((i) => _playlist[i].id)
+      .toList(growable: false);
+  List<String> get remainingIds => _remainingIds
+      .where((i) => i < _playlist.length)
+      .map((i) => _playlist[i].id)
+      .toList(growable: false);
 
   // Callback to auto-fetch next page when end of current queue is reached
   Future<bool> Function()? onFetchMore;
@@ -42,7 +101,9 @@ class TuneWorldAudioHandler extends BaseAudioHandler
   List<AudioModel> get playlist => _playlist;
   int get currentIndex => _currentIndex;
   final _sourceTracks = <String>{};
-  bool get currentInSource => _currentIndex >= 0 && _currentIndex < _playlist.length &&
+  bool get currentInSource =>
+      _currentIndex >= 0 &&
+      _currentIndex < _playlist.length &&
       _sourceTracks.contains(_playlist[_currentIndex].id);
   String? sourcePlaylistId;
   String? sourceOwnerId;
@@ -51,7 +112,99 @@ class TuneWorldAudioHandler extends BaseAudioHandler
     _sleepTimer?.cancel();
     if (minutes > 0) _sleepTimer = Timer(Duration(minutes: minutes), pause);
   }
+
   bool get isShuffle => _isShuffle;
+  String get source => _source;
+  bool get repeatAll => _repeatAll;
+  Future<void> _prepareUpcoming() async {
+    if (_playlist.isEmpty) return;
+    final upcoming = _isShuffle
+        ? _remainingIds.take(5).toList()
+        : List.generate(
+            min(5, _playlist.length - _currentIndex - 1),
+            (i) => _currentIndex + i + 1,
+          );
+    final ids = upcoming.map((i) => _playlist[i].id).toList();
+    ApiService.cachedAudios(ids);
+  }
+
+  Future<void> _hydrateQueue(String playlistId, String name) async {
+    try {
+      final ids = playlistId == ApiService.likedPlaylistId
+          ? await ApiService.eligibleAudioIds(
+              ApiService.likedPlaylistId,
+              token: FirebaseAuth.instance.currentUser?.uid,
+            )
+          : playlistId == 'catalog'
+          ? await ApiService.eligibleAudioIds(
+              'catalog',
+              token: FirebaseAuth.instance.currentUser?.uid,
+            )
+          : await ApiService.eligiblePlaylistAudioIds(playlistId);
+      final cached = await ApiService.getAudiosByIds(ids);
+      final currentId = mediaItem.value?.id;
+      final priorQueue = _playlist;
+      final priorPlayed = _playedIndices
+          .map((i) => i < priorQueue.length ? priorQueue[i].id : '')
+          .toSet();
+      final priorHistory = _shuffleHistory
+          .map((i) => i < priorQueue.length ? priorQueue[i].id : '')
+          .toList();
+      final nextQueue = cached.toList();
+      if (_isShuffle) _fisherYates(nextQueue);
+      final selectedIndex = nextQueue.indexWhere(
+        (song) => song.id == currentId,
+      );
+      if (selectedIndex < 0 || playlistId != sourcePlaylistId) return;
+      _playlist = nextQueue;
+      _currentIndex = selectedIndex;
+      final mappedHistory = priorHistory
+          .map((id) => nextQueue.indexWhere((song) => song.id == id))
+          .where((i) => i >= 0)
+          .toList();
+      final playedIndices = <int>{
+        selectedIndex,
+        for (var i = 0; i < nextQueue.length; i++)
+          if (priorPlayed.contains(nextQueue[i].id)) i,
+      };
+      _playedIndices
+        ..clear()
+        ..addAll(playedIndices);
+      _shuffleHistory
+        ..clear()
+        ..addAll(mappedHistory);
+      if (_shuffleHistory.isEmpty) _shuffleHistory.add(selectedIndex);
+      _historyCursor = _shuffleHistory.length - 1;
+      _remainingIds = List.generate(nextQueue.length, (i) => i)
+        ..remove(selectedIndex);
+      if (_isShuffle) _fisherYates(_remainingIds);
+      _updateQueueItems();
+      _prepareUpcoming();
+      _persistState();
+    } catch (_) {
+      // The currently loaded queue remains playable if source hydration fails.
+    } finally {
+      _hydratingSources.remove(playlistId);
+    }
+  }
+
+  Future<void> startSmartShuffle() async {
+    if (!_isShuffle) toggleShuffle();
+    setSmartShuffle(true);
+    final catalogIds = await ApiService.eligibleAudioIds(
+      'catalog',
+      token: FirebaseAuth.instance.currentUser?.uid,
+    );
+    final candidates = await ApiService.getAudiosByIds(catalogIds);
+    recommendationProvider = (_) => candidates;
+    _insertRecommendations();
+    await _persistState();
+  }
+
+  void stopAfterCurrentCycle() {
+    _repeatAll = false;
+    if (_player.loopMode == LoopMode.all) _player.setLoopMode(LoopMode.off);
+  }
 
   TuneWorldAudioHandler({
     AudioPlayer? player,
@@ -66,6 +219,7 @@ class TuneWorldAudioHandler extends BaseAudioHandler
   }
 
   void _initStreams() {
+    _restoreState();
     // Listen to playback state changes from just_audio and update AudioService playbackState
     _player.playbackEventStream.listen((PlaybackEvent event) {
       _broadcastState();
@@ -90,12 +244,15 @@ class TuneWorldAudioHandler extends BaseAudioHandler
 
   void toggleShuffle() {
     _isShuffle = !_isShuffle;
-    _playedIndices.clear();
-    _shuffleHistory.clear();
-    if (_isShuffle && _currentIndex >= 0 && _currentIndex < _playlist.length) {
+    if (_currentIndex >= 0 && _currentIndex < _playlist.length) {
       _playedIndices.add(_currentIndex);
-      _shuffleHistory.add(_currentIndex);
+      if (_shuffleHistory.isEmpty || _shuffleHistory.last != _currentIndex)
+        _shuffleHistory.add(_currentIndex);
     }
+    _remainingIds = List.generate(_playlist.length, (i) => i)
+      ..removeWhere((i) => _playedIndices.contains(i));
+    if (_isShuffle) _fisherYates(_remainingIds);
+    _persistState();
     _broadcastState();
   }
 
@@ -104,12 +261,15 @@ class TuneWorldAudioHandler extends BaseAudioHandler
     _isShuffle =
         (shuffleMode == AudioServiceShuffleMode.all ||
         shuffleMode == AudioServiceShuffleMode.group);
-    _playedIndices.clear();
-    _shuffleHistory.clear();
-    if (_isShuffle && _currentIndex >= 0 && _currentIndex < _playlist.length) {
+    if (_currentIndex >= 0 && _currentIndex < _playlist.length) {
       _playedIndices.add(_currentIndex);
-      _shuffleHistory.add(_currentIndex);
+      if (_shuffleHistory.isEmpty || _shuffleHistory.last != _currentIndex)
+        _shuffleHistory.add(_currentIndex);
     }
+    _remainingIds = List.generate(_playlist.length, (i) => i)
+      ..removeWhere((i) => _playedIndices.contains(i));
+    if (_isShuffle) _fisherYates(_remainingIds);
+    _persistState();
     _broadcastState();
   }
 
@@ -182,9 +342,16 @@ class TuneWorldAudioHandler extends BaseAudioHandler
   }
 
   void appendQueue(List<AudioModel> newAudios) {
-    if (sourcePlaylistId != null) _sourceTracks.addAll(newAudios.map((song) => song.id));
-    final known = _playlist.map((song) => song.id.isEmpty ? song.audioUrl : song.id).toSet();
-    _playlist.addAll(newAudios.where((song) => known.add(song.id.isEmpty ? song.audioUrl : song.id)));
+    if (sourcePlaylistId != null)
+      _sourceTracks.addAll(newAudios.map((song) => song.id));
+    final known = _playlist
+        .map((song) => song.id.isEmpty ? song.audioUrl : song.id)
+        .toSet();
+    _playlist.addAll(
+      newAudios.where(
+        (song) => known.add(song.id.isEmpty ? song.audioUrl : song.id),
+      ),
+    );
     _updateQueueItems();
   }
 
@@ -216,40 +383,56 @@ class TuneWorldAudioHandler extends BaseAudioHandler
     String? playlistId,
     String? ownerId,
   }) async {
-    if (!identical(queueList, _playlist)) {
-      _sourceTracks.clear();
-      if (playlistId != null) _sourceTracks.addAll((queueList ?? [audio]).map((song) => song.id));
-      sourcePlaylistId = playlistId;
-      sourceOwnerId = ownerId;
-      _source = source ?? 'Library';
-      _shuffleHistory.clear();
-      _playedIndices.clear();
-      onFetchMore = fetchMoreCallback;
-    }
-
     if (queueList != null && queueList.isNotEmpty) {
-      _playlist = List.from(queueList);
-      _currentIndex =
-          index ??
-          _playlist.indexWhere(
-            (item) =>
-                (item.id.isNotEmpty && item.id == audio.id) ||
-                (item.audioUrl.isNotEmpty && item.audioUrl == audio.audioUrl),
-          );
-      if (_currentIndex == -1) _currentIndex = 0;
+      final changedSource =
+          source != null &&
+          (source != _source || playlistId != sourcePlaylistId);
+      if (changedSource) {
+        _sourceTracks.clear();
+        _source = source;
+        sourcePlaylistId = playlistId ?? 'catalog';
+        sourceOwnerId = ownerId;
+        onFetchMore = fetchMoreCallback;
+        _playlist = List.from(queueList);
+        _currentIndex =
+            index ??
+            max(0, _playlist.indexWhere((song) => song.id == audio.id));
+        if (_currentIndex < 0) _currentIndex = 0;
+        _playedIndices
+          ..clear()
+          ..add(_currentIndex);
+        _shuffleHistory
+          ..clear()
+          ..add(_currentIndex);
+        _historyCursor = 0;
+        _remainingIds = List.generate(_playlist.length, (i) => i)
+          ..remove(_currentIndex);
+        if (_isShuffle) _fisherYates(_remainingIds);
+        if (_isShuffle && _smartShuffle) _insertRecommendations();
+      } else if (!identical(queueList, _playlist)) {
+        _playlist = List.from(queueList);
+        _currentIndex =
+            index ??
+            max(0, _playlist.indexWhere((song) => song.id == audio.id));
+      } else {
+        _currentIndex = index ?? _currentIndex;
+      }
     } else {
+      _source = source ?? 'Library';
       _playlist = [audio];
       _currentIndex = 0;
+      _playedIndices
+        ..clear()
+        ..add(0);
+      _shuffleHistory
+        ..clear()
+        ..add(0);
     }
 
-    if (_isShuffle) {
-      _playedIndices.add(_currentIndex);
-      if (_shuffleHistory.isEmpty || _shuffleHistory.last != _currentIndex) {
-        _shuffleHistory.add(_currentIndex);
-      }
-    }
-
+    _sourceTracks.addAll(_playlist.map((song) => song.id));
     _updateQueueItems();
+    _prepareUpcoming();
+    _persistState();
 
     final currentAudio = _playlist[_currentIndex];
 
@@ -273,6 +456,11 @@ class TuneWorldAudioHandler extends BaseAudioHandler
 
     mediaItem.add(item);
 
+    if (sourcePlaylistId != null &&
+        source != null &&
+        _hydratingSources.add(sourcePlaylistId!)) {
+      unawaited(_hydrateQueue(sourcePlaylistId!, source));
+    }
     try {
       final url = currentAudio.audioUrl;
       if (url.startsWith('http://') || url.startsWith('https://')) {
@@ -280,8 +468,8 @@ class TuneWorldAudioHandler extends BaseAudioHandler
       } else {
         await _player.setFilePath(url);
       }
-      _recordSong(currentAudio);
       await _player.play();
+      _recordSong(currentAudio);
     } catch (e) {
       print('Audio playback error: $e');
     }
@@ -342,129 +530,126 @@ class TuneWorldAudioHandler extends BaseAudioHandler
         return null;
       return (_currentIndex + 1) % _playlist.length;
     }
-    final candidates = [
-      for (var i = 0; i < _playlist.length; i++)
-        if (i != _currentIndex && !_playedIndices.contains(i)) i,
-    ];
-    if (candidates.isEmpty && onFetchMore != null) return null;
-    if (candidates.isEmpty) {
-      candidates.addAll([
-        for (var i = 0; i < _playlist.length; i++)
-          if (i != _currentIndex || _playlist.length == 1) i,
-      ]);
-    }
-    if (!candidates.contains(_shufflePreview)) {
-      _shufflePreview = candidates[Random().nextInt(candidates.length)];
-    }
-    return _shufflePreview;
+    if (_remainingIds.isEmpty) return null;
+    return _remainingIds.first;
   }
 
   @override
   Future<void> skipToNext() async {
     if (_playlist.isEmpty) return;
 
-    if (_isShuffle) {
-      _playedIndices.add(_currentIndex);
-
-      // Find all unplayed indices in current playlist
-      List<int> unplayed = [];
-      for (int i = 0; i < _playlist.length; i++) {
-        if (!_playedIndices.contains(i)) {
-          unplayed.add(i);
-        }
-      }
-
-      if (unplayed.isNotEmpty) {
-        unplayed.shuffle(Random());
-        final nextIdx = unplayed.contains(_shufflePreview)
-            ? _shufflePreview!
-            : unplayed.first;
-        _shufflePreview = null;
-        _currentIndex = nextIdx;
-        _playedIndices.add(_currentIndex);
-        _shuffleHistory.add(_currentIndex);
-        await playTrack(
-          _playlist[_currentIndex],
-          queueList: _playlist,
-          index: _currentIndex,
-        );
-        return;
-      } else {
-        // All songs in queue played; check if more tracks can be fetched automatically
-        if (onFetchMore != null) {
-          final hasMore = await onFetchMore!();
-          if (hasMore) {
-            List<int> newUnplayed = [];
-            for (int i = 0; i < _playlist.length; i++) {
-              if (!_playedIndices.contains(i)) {
-                newUnplayed.add(i);
-              }
-            }
-            if (newUnplayed.isNotEmpty) {
-              newUnplayed.shuffle(Random());
-              final nextIdx = newUnplayed.first;
-              _currentIndex = nextIdx;
-              _playedIndices.add(_currentIndex);
-              _shuffleHistory.add(_currentIndex);
-              await playTrack(
-                _playlist[_currentIndex],
-                queueList: _playlist,
-                index: _currentIndex,
-              );
-              return;
-            }
-          }
-        }
-
-        // Reset played cycle and pick a random next song
-        _playedIndices.clear();
-        _shuffleHistory.clear();
-        List<int> allIndices = List.generate(_playlist.length, (i) => i);
-        if (allIndices.length > 1) {
-          allIndices.remove(_currentIndex);
-        }
-        allIndices.shuffle(Random());
-        _currentIndex = allIndices.contains(_shufflePreview)
-            ? _shufflePreview!
-            : allIndices.first;
-        _shufflePreview = null;
-        _playedIndices.add(_currentIndex);
-        _shuffleHistory.add(_currentIndex);
-        await playTrack(
-          _playlist[_currentIndex],
-          queueList: _playlist,
-          index: _currentIndex,
-        );
-        return;
-      }
-    } else {
-      // Order mode: sequential playback (0 -> 1 -> 2 ...)
-      if (_currentIndex < _playlist.length - 1) {
-        _currentIndex++;
-        await playTrack(
-          _playlist[_currentIndex],
-          queueList: _playlist,
-          index: _currentIndex,
-        );
-      } else {
-        if (onFetchMore != null) {
-          final hasMore = await onFetchMore!();
-          if (hasMore && _currentIndex < _playlist.length - 1) {
-            _currentIndex++;
-            await playTrack(
-              _playlist[_currentIndex],
-              queueList: _playlist,
-              index: _currentIndex,
-            );
-            return;
-          }
-        }
-        if (_playlist.isNotEmpty) {
-          _currentIndex = 0;
-          await playTrack(_playlist[0], queueList: _playlist, index: 0);
-        }
-      }
+    final repeatMode = _player.loopMode;
+    if (repeatMode == LoopMode.one) {
+      await _player.seek(Duration.zero);
+      await _player.play();
+      return;
     }
+    if (_isShuffle) {
+      if (_remainingIds.isEmpty && _repeatAll) {
+        _playedIndices.clear();
+        _remainingIds = List.generate(_playlist.length, (i) => i)
+          ..remove(_currentIndex);
+        _fisherYates(_remainingIds);
+      }
+      if (_remainingIds.isEmpty) return;
+      final next = _remainingIds.removeAt(0);
+      _currentIndex = next;
+      _playedIndices.add(_currentIndex);
+      await playTrack(_playlist[next], queueList: _playlist, index: next);
+      if (_shuffleHistory.isEmpty || _shuffleHistory.last != next) _shuffleHistory.add(next);
+      _historyCursor = _shuffleHistory.length - 1;
+      _persistState();
+      return;
+    }
+    if (_currentIndex < _playlist.length - 1) {
+      _playedIndices.add(_currentIndex);
+      _currentIndex++;
+      await playTrack(
+        _playlist[_currentIndex],
+        queueList: _playlist,
+        index: _currentIndex,
+      );
+      _persistState();
+    } else if (_repeatAll && _playlist.isNotEmpty) {
+      _playedIndices.add(_currentIndex);
+      _currentIndex = 0;
+      await playTrack(_playlist.first, queueList: _playlist, index: 0);
+      _persistState();
+    } else if (onFetchMore != null && await onFetchMore!()) {
+      _currentIndex++;
+      await playTrack(
+        _playlist[_currentIndex],
+        queueList: _playlist,
+        index: _currentIndex,
+      );
+    }
+  }
+
+  Future<void> _applyRepeatMode(AudioServiceRepeatMode mode) async {
+    _repeatAll = mode == AudioServiceRepeatMode.all;
+    await _player.setLoopMode(
+      mode == AudioServiceRepeatMode.one ? LoopMode.one : LoopMode.off,
+    );
+    _persistState();
+    _broadcastState();
+  }
+
+  Future<void> _persistState() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      'playback.state',
+      jsonEncode({
+        'ids': _playlist.map((song) => song.id).toList(),
+        'source': _source,
+        'current': _currentIndex,
+        'shuffle': _isShuffle,
+        'played': _playedIndices.toList(),
+        'remaining': _remainingIds,
+        'history': _shuffleHistory,
+        'historyCursor': _historyCursor,
+        'repeat': _repeatAll,
+        'smart': _smartShuffle,
+      }),
+    );
+  }
+
+  Future<void> _restoreState() async {
+    if (_player.playing || _playlist.isNotEmpty) return;
+    if (Firebase.apps.isEmpty) return;
+    if (FirebaseAuth.instance.currentUser == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('playback.state');
+    if (raw == null) return;
+    final state = jsonDecode(raw) as Map<String, dynamic>;
+    final ids = List<String>.from(state['ids'] ?? []);
+    final restored = await ApiService.getAudiosByIds(ids);
+    if (restored.isEmpty) return;
+    _playlist = restored;
+    _source = state['source'] ?? 'Library';
+    _currentIndex = (state['current'] as int? ?? 0).clamp(
+      0,
+      restored.length - 1,
+    );
+    _isShuffle = state['shuffle'] == true;
+    _playedIndices.addAll(List<int>.from(state['played'] ?? []));
+    _remainingIds = List<int>.from(state['remaining'] ?? [])
+        .where((i) => i < restored.length)
+        .toList();
+    _shuffleHistory.addAll(
+      List<int>.from(state['history'] ?? []).where((i) => i < restored.length),
+    );
+    _repeatAll = state['repeat'] == true;
+    _smartShuffle = state['smart'] == true;
+    _historyCursor =
+        state['historyCursor'] as int? ??
+        (_shuffleHistory.isEmpty ? 0 : _shuffleHistory.length - 1);
+    await _player.setLoopMode(_repeatAll ? LoopMode.all : LoopMode.off);
+    await playTrack(
+      _playlist[_currentIndex],
+      queueList: _playlist,
+      index: _currentIndex,
+    );
+    await _player.pause();
   }
 
   @override
@@ -478,8 +663,10 @@ class TuneWorldAudioHandler extends BaseAudioHandler
   Future<void> previousTrack() async {
     if (_playlist.isEmpty) return;
     if (_isShuffle && _shuffleHistory.length > 1) {
-      _shuffleHistory.removeLast(); // current track
-      final prevIndex = _shuffleHistory.last;
+      _historyCursor ??= _shuffleHistory.length - 1;
+      if (_historyCursor! <= 0) return;
+      _historyCursor = _historyCursor! - 1;
+      final prevIndex = _shuffleHistory[_historyCursor!];
       _currentIndex = prevIndex;
       await playTrack(
         _playlist[_currentIndex],
@@ -508,13 +695,7 @@ class TuneWorldAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> setRepeatMode(AudioServiceRepeatMode mode) =>
-      _player.setLoopMode(
-        mode == AudioServiceRepeatMode.one
-            ? LoopMode.one
-            : mode == AudioServiceRepeatMode.none
-            ? LoopMode.off
-            : LoopMode.all,
-      );
+      _applyRepeatMode(mode);
 
   @override
   Future<void> onTaskRemoved() async {

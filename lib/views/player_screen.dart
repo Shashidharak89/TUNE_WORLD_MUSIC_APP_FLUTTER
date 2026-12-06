@@ -366,6 +366,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                               );
                                         },
                                       ),
+                                      IconButton(
+                                        tooltip: 'Smart Shuffle',
+                                        icon: const Icon(Icons.auto_awesome),
+                                        color: Colors.white70,
+                                        onPressed: () =>
+                                            audioHandler.startSmartShuffle(),
+                                      ),
                                       // Previous Track
                                       IconButton(
                                         iconSize: 40,
@@ -421,11 +428,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                               : Colors.white70,
                                         ),
                                         onPressed: () {
-                                          audioHandler.player.setLoopMode(
+                                          audioHandler.setRepeatMode(
                                             audioHandler.player.loopMode ==
                                                     LoopMode.one
-                                                ? LoopMode.off
-                                                : LoopMode.one,
+                                                ? AudioServiceRepeatMode.all
+                                                : AudioServiceRepeatMode.one,
                                           );
                                         },
                                       ),

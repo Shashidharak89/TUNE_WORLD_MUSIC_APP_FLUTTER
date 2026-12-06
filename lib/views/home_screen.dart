@@ -2,6 +2,7 @@ import '../widgets/tune_dialog.dart';
 import '../models/playlist_model.dart';
 import '../widgets/liked_artwork.dart';
 import '../services/api_service.dart';
+import '../widgets/liked_artwork.dart';
 import '../services/cloudinary_upload_service.dart';
 import '../widgets/desktop_queue.dart';
 import 'catalog_search.dart';
@@ -59,20 +60,21 @@ class UploadQueueItem {
 
 class HomeScreen extends StatefulWidget {
   static final shellKey = GlobalKey<_HomeScreenState>();
-  static void openDestination(int index) => shellKey.currentState?.select([0,5,1][index]);
+  static void openDestination(int index) =>
+      shellKey.currentState?.select([0, 5, 1][index]);
   static const destinations = [
-      NavigationDestination(
-        icon: Icon(Icons.home_outlined),
-        selectedIcon: Icon(Icons.home),
-        label: 'Home',
-      ),
-      NavigationDestination(icon: Icon(Icons.search), label: 'Search'),
-      NavigationDestination(
-        icon: Icon(Icons.library_music_outlined),
-        selectedIcon: Icon(Icons.library_music),
-        label: 'Your Library',
-      ),
-    ];
+    NavigationDestination(
+      icon: Icon(Icons.home_outlined),
+      selectedIcon: Icon(Icons.home),
+      label: 'Home',
+    ),
+    NavigationDestination(icon: Icon(Icons.search), label: 'Search'),
+    NavigationDestination(
+      icon: Icon(Icons.library_music_outlined),
+      selectedIcon: Icon(Icons.library_music),
+      label: 'Your Library',
+    ),
+  ];
 
   final TuneWorldAudioHandler audioHandler;
 
@@ -85,24 +87,24 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   void select(int index) {
     final auth = context.read<AuthProvider>();
-      setState(() {
-        _currentIndex = index;
-        _isMultiSelectMode = false;
-        _selectedAudioIds.clear();
-      });
-      if (auth.isLoggedIn && index == 1)
-        context.read<PlaylistProvider>().fetchMyPlaylists(
-          token: auth.token!,
-          page: 1,
-          pageSize: 50,
-        );
-      if (auth.isLoggedIn && index == 3)
-        context.read<AudioProvider>().fetchMyAudios(
-          token: auth.token!,
-          page: 1,
-          pageSize: 50,
-        );
-    }
+    setState(() {
+      _currentIndex = index;
+      _isMultiSelectMode = false;
+      _selectedAudioIds.clear();
+    });
+    if (auth.isLoggedIn && index == 1)
+      context.read<PlaylistProvider>().fetchMyPlaylists(
+        token: auth.token!,
+        page: 1,
+        pageSize: 50,
+      );
+    if (auth.isLoggedIn && index == 3)
+      context.read<AudioProvider>().fetchMyAudios(
+        token: auth.token!,
+        page: 1,
+        pageSize: 50,
+      );
+  }
 
   int _currentIndex = 0;
   String _feedFilter = 'All';
@@ -413,13 +415,19 @@ class _HomeScreenState extends State<HomeScreen> {
         onProgress: (bytesSent, totalBytes) {
           if (totalBytes > 0) {
             final elapsed = watch.elapsedMilliseconds;
-            if (elapsed - last < 120 && bytesSent != totalBytes && lastStatus == item.session.status) return;
+            if (elapsed - last < 120 &&
+                bytesSent != totalBytes &&
+                lastStatus == item.session.status)
+              return;
             last = elapsed;
             lastStatus = item.session.status;
-            final speed = elapsed > 0 ? (bytesSent-initial) * 1000 / elapsed : 0.0;
+            final speed = elapsed > 0
+                ? (bytesSent - initial) * 1000 / elapsed
+                : 0.0;
             String mb(int bytes) => (bytes / 1048576).toStringAsFixed(2);
-            item.metrics = '${mb(bytesSent)} / ${mb(totalBytes)} MiB · ${mb(item.session.ack)} confirmed'
-                '${speed > 0 ? " · ${(speed/1024).round()} KiB/s · ${((totalBytes-bytesSent)/speed).ceil()}s left" : ""}';
+            item.metrics =
+                '${mb(bytesSent)} / ${mb(totalBytes)} MiB · ${mb(item.session.ack)} confirmed'
+                '${speed > 0 ? " · ${(speed / 1024).round()} KiB/s · ${((totalBytes - bytesSent) / speed).ceil()}s left" : ""}';
             final double p = (bytesSent / totalBytes).clamp(0.0, 1.0);
             final int pct = (p * 100).toInt();
             if (mounted) {
@@ -445,7 +453,9 @@ class _HomeScreenState extends State<HomeScreen> {
       } else {
         setState(() {
           item.isUploading = false;
-          item.error = item.session.cancelToken.isCancelled ? 'Upload cancelled' : audioProv.errorMessage ?? 'Upload failed';
+          item.error = item.session.cancelToken.isCancelled
+              ? 'Upload cancelled'
+              : audioProv.errorMessage ?? 'Upload failed';
           _isBatchUploading = false;
           _batchStatusMessage = null;
         });
@@ -706,32 +716,133 @@ class _HomeScreenState extends State<HomeScreen> {
                   listenable: RecentActivity.instance,
                   builder: (context, _) {
                     final history = RecentActivity.instance;
+                    final auth = context.watch<AuthProvider>();
                     final songs = history.songs;
                     final lists = history.playlists;
                     Widget section(String title, List<Widget> tiles) => Padding(
                       padding: const EdgeInsets.all(16),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(title, style: Theme.of(context).textTheme.titleLarge),
-                        const SizedBox(height: 8),
-                        GridView.count(crossAxisCount: 2, mainAxisSpacing: 8, crossAxisSpacing: 8,
-                          mainAxisExtent: 60, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), children: tiles),
-                      ]),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 8),
+                          GridView.count(
+                            crossAxisCount: 2,
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
+                            mainAxisExtent: 60,
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            children: tiles,
+                          ),
+                        ],
+                      ),
                     );
-                    Widget tile(String name, String image, IconData icon, VoidCallback open) => Material(
-                      color: AppTheme.cardBgLight, borderRadius: BorderRadius.circular(8), clipBehavior: Clip.antiAlias,
-                      child: InkWell(onTap: open, child: Row(children: [
-                        SizedBox.square(dimension: 54, child: image.isEmpty ? Icon(icon) : Image.network(image, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(icon))),
-                        Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis))),
-                      ])),
+                    Widget tile(
+                      String name,
+                      String image,
+                      IconData icon,
+                      VoidCallback open,
+                    ) => Material(
+                      color: AppTheme.cardBgLight,
+                      borderRadius: BorderRadius.circular(8),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: open,
+                        child: Row(
+                          children: [
+                            SizedBox.square(
+                              dimension: 54,
+                              child: image.isEmpty
+                                  ? Icon(icon)
+                                  : Image.network(
+                                      image,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => Icon(icon),
+                                    ),
+                            ),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                child: Text(
+                                  name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     );
-                    return Column(children: [
-                      if (_feedFilter != 'Playlists' && songs.isNotEmpty)
-                        section('Recently played', [for (final (i, song) in songs.indexed)
-                          tile(song.name, song.thumbnailImageUrl, Icons.album, () => widget.audioHandler.playTrack(song, queueList: songs, index: i))]),
-                      if (_feedFilter != 'Songs' && lists.isNotEmpty)
-                        section('Recently opened playlists', [for (final list in lists)
-                          tile(list.name, list.imageUrl, Icons.queue_music, () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlaylistDetailsScreen(playlistId: list.id, audioHandler: widget.audioHandler))))]),
-                    ]);
+                    return Column(
+                      children: [
+                        if (_feedFilter != 'Playlists' && songs.isNotEmpty)
+                          section('Recently played', [
+                            for (final (i, song) in songs.indexed)
+                              tile(
+                                song.name,
+                                song.thumbnailImageUrl,
+                                Icons.album,
+                                () => widget.audioHandler.playTrack(
+                                  song,
+                                  queueList: songs,
+                                  index: i,
+                                ),
+                              ),
+                          ]),
+                        if (_feedFilter != 'Songs' &&
+                            (lists.isNotEmpty ||
+                                (auth.isLoggedIn && _currentIndex == 0)))
+                          section('Recently opened playlists', [
+                            if (auth.isLoggedIn &&
+                                _currentIndex == 0 &&
+                                !lists.any(
+                                  (p) => p.id == ApiService.likedPlaylistId,
+                                ))
+                              tile('Liked Songs', '', Icons.favorite, () {
+                                RecentActivity.instance.record(
+                                  'playlists',
+                                  PlaylistModel(
+                                    id: ApiService.likedPlaylistId,
+                                    name: 'Liked Songs',
+                                    visibility: 'private',
+                                    userId: auth.user!.id,
+                                    userName: auth.user!.name,
+                                    imageUrl: '',
+                                  ).toJson(),
+                                );
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => PlaylistDetailsScreen(
+                                      playlistId: ApiService.likedPlaylistId,
+                                      audioHandler: widget.audioHandler,
+                                    ),
+                                  ),
+                                );
+                              }),
+                            for (final list in lists)
+                              tile(
+                                list.name,
+                                list.imageUrl,
+                                Icons.queue_music,
+                                () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => PlaylistDetailsScreen(
+                                      playlistId: list.id,
+                                      audioHandler: widget.audioHandler,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ]),
+                      ],
+                    );
                   },
                 ),
                 if (_feedFilter != 'Songs') ...[
@@ -1061,10 +1172,22 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         );
                       }
-                      final lists = [...pProv.myPlaylists, PlaylistModel(
-                        id: ApiService.likedPlaylistId, name: 'Liked Songs', visibility: 'private',
-                        userId: auth.user!.id, userName: auth.user!.name, imageUrl: '')]
-                        ..sort((a,b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+                      final lists =
+                          [
+                            ...pProv.myPlaylists,
+                            PlaylistModel(
+                              id: ApiService.likedPlaylistId,
+                              name: 'Liked Songs',
+                              visibility: 'private',
+                              userId: auth.user!.id,
+                              userName: auth.user!.name,
+                              imageUrl: '',
+                            ),
+                          ]..sort(
+                            (a, b) => a.name.toLowerCase().compareTo(
+                              b.name.toLowerCase(),
+                            ),
+                          );
                       return ListView.builder(
                         padding: const EdgeInsets.all(16),
                         itemCount:
@@ -1124,7 +1247,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                   width: 50,
                                   height: 50,
                                   color: AppTheme.purpleAccent.withOpacity(0.3),
-                                  child: pl.id == ApiService.likedPlaylistId ? const LikedArtwork(size: 50) : pl.imageUrl.isNotEmpty
+                                  child: pl.id == ApiService.likedPlaylistId
+                                      ? const LikedArtwork(size: 50)
+                                      : pl.imageUrl.isNotEmpty
                                       ? Image.network(
                                           pl.imageUrl,
                                           fit: BoxFit.cover,
@@ -1376,7 +1501,10 @@ class _HomeScreenState extends State<HomeScreen> {
                           ],
                         ),
                         const SizedBox(height: 10),
-                        LinearProgressIndicator(value: _uploadQueue.isEmpty ? 1 : _uploadQueue.first.progress,
+                        LinearProgressIndicator(
+                          value: _uploadQueue.isEmpty
+                              ? 1
+                              : _uploadQueue.first.progress,
                           color: AppTheme.primaryAccent,
                           backgroundColor: Colors.white12,
                         ),
@@ -1455,15 +1583,22 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
-                                  child: FutureBuilder<int>(future: item.fileSize, builder: (_, snapshot) => Text(
-                                    [item.audioFile.name, if (snapshot.hasData) '${(snapshot.data! / 1048576).toStringAsFixed(2)} MiB'].join(' · '),
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
+                                  child: FutureBuilder<int>(
+                                    future: item.fileSize,
+                                    builder: (_, snapshot) => Text(
+                                      [
+                                        item.audioFile.name,
+                                        if (snapshot.hasData)
+                                          '${(snapshot.data! / 1048576).toStringAsFixed(2)} MiB',
+                                      ].join(' · '),
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 14,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
                                     ),
-                                    overflow: TextOverflow.ellipsis,
-                                  )),
+                                  ),
                                 ),
                                 IconButton(
                                   icon: const Icon(
@@ -1627,17 +1762,33 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                               const SizedBox(height: 6),
                               Text(item.metrics),
-                              TextButton(onPressed: item.session.committing ? null : () => item.session.cancelToken.cancel('Upload cancelled'), child: const Text('Cancel upload')),
-                              TweenAnimationBuilder<double>(tween: Tween(end: item.progress), duration: const Duration(milliseconds: 120),
-                                builder: (_, value, __) => LinearProgressIndicator(
-                                value: value,
-                                color: AppTheme.primaryAccent,
-                                backgroundColor: Colors.white12,
-                              )),
+                              TextButton(
+                                onPressed: item.session.committing
+                                    ? null
+                                    : () => item.session.cancelToken.cancel(
+                                        'Upload cancelled',
+                                      ),
+                                child: const Text('Cancel upload'),
+                              ),
+                              TweenAnimationBuilder<double>(
+                                tween: Tween(end: item.progress),
+                                duration: const Duration(milliseconds: 120),
+                                builder: (_, value, __) =>
+                                    LinearProgressIndicator(
+                                      value: value,
+                                      color: AppTheme.primaryAccent,
+                                      backgroundColor: Colors.white12,
+                                    ),
+                              ),
                             ],
 
                             if (item.error != null) ...[
-                              TextButton(onPressed: _isBatchUploading ? null : _startBatchUpload, child: const Text("Retry upload")),
+                              TextButton(
+                                onPressed: _isBatchUploading
+                                    ? null
+                                    : _startBatchUpload,
+                                child: const Text("Retry upload"),
+                              ),
                               const SizedBox(height: 6),
                               Text(
                                 item.error!,

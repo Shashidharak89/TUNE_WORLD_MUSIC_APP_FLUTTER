@@ -1,4 +1,5 @@
 import '../widgets/tune_dialog.dart';
+
 import 'dart:math';
 
 import '../services/api_service.dart';
@@ -500,6 +501,17 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
         likesUid = uid;
         likes = ApiService.likedTracks(uid);
       }
+      RecentActivity.instance.record(
+        'playlists',
+        PlaylistModel(
+          id: ApiService.likedPlaylistId,
+          name: 'Liked Songs',
+          visibility: 'private',
+          userId: uid,
+          userName: auth.user?.name,
+          imageUrl: '',
+        ).toJson(),
+      );
       return StreamBuilder<List<AudioModel>>(
         key: ValueKey(uid),
         stream: likes,
@@ -735,7 +747,10 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                               ),
                             ),
                             const SizedBox(height: 6),
-                            Text(playlist.userName ?? 'Tune World', style: const TextStyle(color: Color(0xffb3b3b3))),
+                            Text(
+                              playlist.userName ?? 'Tune World',
+                              style: const TextStyle(color: Color(0xffb3b3b3)),
+                            ),
                             Text(
                               '$count ${count == 1 ? "song" : "songs"}',
                               style: const TextStyle(color: Colors.white60),
