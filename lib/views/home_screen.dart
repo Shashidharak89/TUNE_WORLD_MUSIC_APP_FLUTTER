@@ -1,3 +1,4 @@
+import '../models/playlist_model.dart';
 import '../widgets/liked_artwork.dart';
 import '../services/api_service.dart';
 import '../services/cloudinary_upload_service.dart';
@@ -914,13 +915,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return DefaultTabController(
       length: auth.isLoggedIn ? 2 : 1,
+      initialIndex: auth.isLoggedIn ? 1 : 0,
       child: Column(
         children: [
-          if (auth.isLoggedIn)
-            ListTile(leading: const LikedArtwork(size: 52), title: const Text('Liked Songs'),
-              subtitle: const Text('Private playlist'), onTap: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => PlaylistDetailsScreen(playlistId: ApiService.likedPlaylistId,
-                  audioHandler: widget.audioHandler)))),
           TabBar(
             indicatorColor: AppTheme.primaryAccent,
             labelColor: AppTheme.primaryAccent,
@@ -1060,44 +1057,17 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         );
                       }
-                      if (pProv.myPlaylists.isEmpty) {
-                        return Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(
-                                Icons.playlist_play,
-                                size: 64,
-                                color: Colors.grey,
-                              ),
-                              const SizedBox(height: 12),
-                              const Text(
-                                'No personal playlists created yet',
-                                style: TextStyle(color: Colors.grey),
-                              ),
-                              const SizedBox(height: 16),
-                              ElevatedButton(
-                                onPressed: _showCreatePlaylistDialog,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppTheme.primaryAccent,
-                                ),
-                                child: const Text(
-                                  'Create Playlist',
-                                  style: TextStyle(color: Colors.black),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }
-
+                      final lists = [...pProv.myPlaylists, PlaylistModel(
+                        id: ApiService.likedPlaylistId, name: 'Liked Songs', visibility: 'private',
+                        userId: auth.user!.id, userName: auth.user!.name, imageUrl: '')]
+                        ..sort((a,b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
                       return ListView.builder(
                         padding: const EdgeInsets.all(16),
                         itemCount:
-                            pProv.myPlaylists.length +
+                            lists.length +
                             (pProv.myPage < pProv.myTotalPages ? 1 : 0),
                         itemBuilder: (context, index) {
-                          if (index == pProv.myPlaylists.length) {
+                          if (index == lists.length) {
                             return Padding(
                               padding: const EdgeInsets.symmetric(vertical: 16),
                               child: Center(
@@ -1136,7 +1106,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                             );
                           }
-                          final pl = pProv.myPlaylists[index];
+                          final pl = lists[index];
                           return Container(
                             margin: const EdgeInsets.only(bottom: 12),
                             decoration: BoxDecoration(
@@ -1150,7 +1120,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   width: 50,
                                   height: 50,
                                   color: AppTheme.purpleAccent.withOpacity(0.3),
-                                  child: pl.imageUrl.isNotEmpty
+                                  child: pl.id == ApiService.likedPlaylistId ? const LikedArtwork(size: 50) : pl.imageUrl.isNotEmpty
                                       ? Image.network(
                                           pl.imageUrl,
                                           fit: BoxFit.cover,

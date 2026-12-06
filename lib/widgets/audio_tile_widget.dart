@@ -83,7 +83,7 @@ class AudioTileWidget extends StatelessWidget {
             ListTile(
               minTileHeight: 59,
               contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-              leading: Icon(icon, size: 25, color: Colors.grey.shade400),
+              leading: Icon(icon, size: 25, color: const Color(0xffb3b3b3)),
               title: Text(
                 title,
                 style: const TextStyle(color: Colors.white, fontSize: 16),
@@ -112,8 +112,8 @@ class AudioTileWidget extends StatelessWidget {
                                 const Icon(Icons.music_note),
                           ),
                   ),
-                  title: Text(audio.name),
-                  subtitle: Text(audio.userName ?? ''),
+                  title: Text(audio.name, style: const TextStyle(color: Colors.white)),
+                  subtitle: Text(audio.userName ?? '', style: const TextStyle(color: Color(0xffb3b3b3))),
                 ),
                 const Divider(color: Colors.white12),
                 if (cloudTrack && audio.visibility != 'private')
@@ -169,7 +169,7 @@ class AudioTileWidget extends StatelessWidget {
                 if (uid != null && cloudTrack)
                   action(
                     Icons.playlist_add,
-                    'Add to other playlist',
+                    'Add to Playlist',
                     () => _showAddToPlaylistDialog(context),
                   ),
                 if (playlistId != null &&

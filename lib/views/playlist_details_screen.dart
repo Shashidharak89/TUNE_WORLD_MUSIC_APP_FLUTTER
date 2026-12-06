@@ -728,12 +728,13 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                             Text(
                               playlist.name,
                               style: const TextStyle(
+                                color: Colors.white,
                                 fontSize: 30,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
                             const SizedBox(height: 6),
-                            Text(playlist.userName ?? 'Tune World'),
+                            Text(playlist.userName ?? 'Tune World', style: const TextStyle(color: Color(0xffb3b3b3))),
                             Text(
                               '$count ${count == 1 ? "song" : "songs"}',
                               style: const TextStyle(color: Colors.white60),
