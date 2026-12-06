@@ -1,3 +1,4 @@
+import '../widgets/tune_dialog.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -238,7 +239,7 @@ class AudioTileWidget extends StatelessWidget {
                   'View song details',
                   () => showDialog(
                     context: context,
-                    builder: (_) => AlertDialog(
+                    builder: (_) => TuneDialog(
                       title: Text(audio.name),
                       content: Text(
                         [
@@ -479,7 +480,7 @@ class AudioTileWidget extends StatelessWidget {
     if (playlistId == null) return;
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => TuneDialog(
         backgroundColor: AppTheme.cardBg,
         title: const Text(
           'Remove from Playlist',
@@ -539,7 +540,7 @@ class AudioTileWidget extends StatelessWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setState) {
-          return AlertDialog(
+          return TuneDialog(
             backgroundColor: AppTheme.cardBg,
             title: const Text(
               'Edit Audio Track',
@@ -748,7 +749,7 @@ class AudioTileWidget extends StatelessWidget {
   void _confirmDeleteAudio(BuildContext context) {
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => TuneDialog(
         backgroundColor: AppTheme.cardBg,
         title: const Text(
           'Delete Audio Track',

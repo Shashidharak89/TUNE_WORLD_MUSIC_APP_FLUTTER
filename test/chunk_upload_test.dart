@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tune_world/services/cloudinary_upload_service.dart';
 
 void main() {
-  for (final size in [8192, 5 * 1024 * 1024 + 19]) {
+  for (final size in [8192, 6 * 1024 * 1024 + 19]) {
     test(
       'one asset from $size bytes, retries reuse range and session',
       () async {
@@ -21,8 +21,11 @@ void main() {
         dio.interceptors.add(
           InterceptorsWrapper(
             onRequest: (options, handler) async {
-              expect(options.headers['X-Unique-Upload-Id'], session.id);
-              final range = options.headers['Content-Range'] as String;
+              expect(
+                options.headers['X-Unique-Upload-Id'],
+                size == 8192 ? null : session.id,
+              );
+              final range = options.headers['Content-Range'] as String? ?? '';
               ranges.add(range);
               final form = options.data as FormData;
               final part = form.files.single.value;
@@ -34,7 +37,10 @@ void main() {
                   form.length,
                 );
               }
-              expect(range, 'bytes $ack-${ack + count - 1}/$size');
+              expect(
+                range,
+                size == 8192 ? '' : 'bytes $ack-${ack + count - 1}/$size',
+              );
               if (ranges.length == 1) {
                 handler.reject(
                   DioException(

@@ -1,3 +1,4 @@
+import '../widgets/tune_dialog.dart';
 import '../models/playlist_model.dart';
 import '../widgets/liked_artwork.dart';
 import '../services/api_service.dart';
@@ -31,6 +32,7 @@ class UploadQueueItem {
   final session = UploadSession();
   String metrics = "";
   final PlatformFile audioFile;
+  late final fileSize = audioFile.length();
   final TextEditingController titleController;
   String visibility;
   PlatformFile? thumbnailFile;
@@ -240,7 +242,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => TuneDialog(
         backgroundColor: AppTheme.cardBg,
         title: const Text(
           'Bulk Delete Audios',
@@ -344,6 +346,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final result = await FilePickerService.pickFiles(type: FileType.image);
     if (result.isNotEmpty) {
       setState(() {
+        item.session.coverSession = null;
+        item.session.cover = null;
         item.thumbnailFile = result.first;
       });
     }
@@ -361,7 +365,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
 
-    if (_uploadQueue.isEmpty) return;
+    if (_uploadQueue.isEmpty || _isBatchUploading) return;
 
     setState(() {
       _isBatchUploading = true;
@@ -502,7 +506,7 @@ class _HomeScreenState extends State<HomeScreen> {
           builder: (context, setDialogState) {
             final playlistProv = Provider.of<PlaylistProvider>(context);
 
-            return AlertDialog(
+            return TuneDialog(
               backgroundColor: AppTheme.cardBg,
               title: const Text(
                 'Create New Playlist',
@@ -1372,7 +1376,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ],
                         ),
                         const SizedBox(height: 10),
-                        const LinearProgressIndicator(
+                        LinearProgressIndicator(value: _uploadQueue.isEmpty ? 1 : _uploadQueue.first.progress,
                           color: AppTheme.primaryAccent,
                           backgroundColor: Colors.white12,
                         ),
@@ -1451,15 +1455,15 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
-                                  child: Text(
-                                    item.audioFile.name,
+                                  child: FutureBuilder<int>(future: item.fileSize, builder: (_, snapshot) => Text(
+                                    [item.audioFile.name, if (snapshot.hasData) '${(snapshot.data! / 1048576).toStringAsFixed(2)} MiB'].join(' · '),
                                     style: const TextStyle(
                                       color: Colors.white,
                                       fontWeight: FontWeight.bold,
                                       fontSize: 14,
                                     ),
                                     overflow: TextOverflow.ellipsis,
-                                  ),
+                                  )),
                                 ),
                                 IconButton(
                                   icon: const Icon(
@@ -1897,7 +1901,7 @@ class _HomeScreenState extends State<HomeScreen> {
         }
         final shouldExit = await showDialog<bool>(
           context: context,
-          builder: (ctx) => AlertDialog(
+          builder: (ctx) => TuneDialog(
             backgroundColor: AppTheme.cardBg,
             title: const Text(
               'Exit TuneWorld?',

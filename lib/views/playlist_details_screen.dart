@@ -1,3 +1,4 @@
+import '../widgets/tune_dialog.dart';
 import 'dart:math';
 
 import '../services/api_service.dart';
@@ -226,7 +227,7 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setState) {
-          return AlertDialog(
+          return TuneDialog(
             backgroundColor: AppTheme.cardBg,
             title: const Text(
               'Edit Playlist',
@@ -432,7 +433,7 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
   void _confirmDeletePlaylist(BuildContext context, PlaylistModel playlist) {
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => TuneDialog(
         backgroundColor: AppTheme.cardBg,
         title: const Text(
           'Delete Playlist',
@@ -789,7 +790,7 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                                         if (action == 'details')
                                           showDialog(
                                             context: context,
-                                            builder: (_) => AlertDialog(
+                                            builder: (_) => TuneDialog(
                                               title: Text(playlist.name),
                                               content: Text(
                                                 '${playlist.visibility} playlist · $count songs',

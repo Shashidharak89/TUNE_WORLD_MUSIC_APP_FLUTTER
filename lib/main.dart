@@ -1,3 +1,5 @@
+import 'services/cloudinary_upload_service.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -40,6 +42,47 @@ class TuneWorldApp extends StatelessWidget {
         title: 'Tune World',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.darkTheme,
+        builder: (context, child) => Stack(
+          children: [
+            child!,
+            ValueListenableBuilder(
+              valueListenable: CloudinaryUploadService.imageProgress,
+              builder: (_, progress, __) {
+                if (progress == null) return const SizedBox.shrink();
+                final ratio = progress.sent / progress.total;
+                return Positioned(
+                  bottom: 16,
+                  left: 16,
+                  right: 16,
+                  child: SafeArea(
+                    child: Material(
+                      color: AppTheme.cardBg,
+                      borderRadius: BorderRadius.circular(20),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(progress.name),
+                            LinearProgressIndicator(value: ratio),
+                            Text(
+                              '${progress.session.status} · ${(ratio * 100).floor()}% · ${(progress.sent / 1048576).toStringAsFixed(2)} / ${(progress.total / 1048576).toStringAsFixed(2)} MiB',
+                            ),
+                            TextButton(
+                              onPressed: () =>
+                                  progress.session.cancelToken.cancel(),
+                              child: const Text('Cancel'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
         home: HomeScreen(key: HomeScreen.shellKey, audioHandler: _audioHandler),
       ),
     );

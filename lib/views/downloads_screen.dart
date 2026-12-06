@@ -1,3 +1,4 @@
+import '../widgets/tune_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/download_provider.dart';
@@ -38,7 +39,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
   void _bulkDeleteDownloaded(List<String> audioIds) {
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => TuneDialog(
         backgroundColor: AppTheme.cardBg,
         title: const Text('Delete Offline Copies', style: TextStyle(color: Colors.white)),
         content: Text(
@@ -347,7 +348,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
   void _confirmDeleteDownloaded(BuildContext context, AudioModel audio) {
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => TuneDialog(
         backgroundColor: AppTheme.cardBg,
         title: const Text('Delete Offline Copy', style: TextStyle(color: Colors.white)),
         content: Text(

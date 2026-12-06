@@ -191,25 +191,34 @@ class ApiService {
     if (session.owner != uid)
       throw StateError('Sign in with the original upload account.');
     session.check();
+    final total =
+        await audioFile.length() + (await thumbnailFile?.length() ?? 0);
     final audio =
         session.asset ??
         await CloudinaryUploadService.uploadAudio(
           audioFile,
           session: session,
-          onProgress: onProgress,
+          onProgress: (sent, _) => onProgress?.call(sent, total),
         );
     session.check();
     session.status = 'Finalizing';
-    onProgress?.call(audio.bytes, audio.bytes);
+    onProgress?.call(audio.bytes, total);
     final thumbnail = thumbnailFile == null
         ? null
         : session.cover ??= await CloudinaryUploadService.uploadImage(
             thumbnailFile,
+            session: (session.coverSession ??= UploadSession())
+              ..cancelToken = session.cancelToken,
+            onProgress: (sent, _) {
+              session.status = 'Artwork · ${session.coverSession!.status}';
+              onProgress?.call(audio.bytes + sent, total);
+            },
           );
     session.check();
     _uid(token);
+    session.status = 'Finalizing';
     session.committing = true;
-    onProgress?.call(audio.bytes, audio.bytes);
+    onProgress?.call(total, total);
     final now = FieldValue.serverTimestamp();
     final ref = _db.collection('audios').doc(session.id);
     await ref.set({
@@ -229,7 +238,8 @@ class ApiService {
       if (audio.duration != null) 'duration': audio.duration,
       if (audio.audioMimeType != null) 'mimeType': audio.audioMimeType,
     });
-    session.status = 'Upload successful';
+    session.status = 'Completed';
+    onProgress?.call(total, total);
     return AudioModel(
       id: ref.id,
       name: name.trim(),

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 class AppTheme {
   static const Color background = Color(0xFF121212);
-  static const Color cardBg = Color(0xFF181818);
+  static const Color cardBg = Color(0xFF202020);
   static const Color cardBgLight = Color(0xFF282828);
 
   static const Color primaryAccent = Color(0xFF1ED760);
@@ -32,6 +32,34 @@ class AppTheme {
         surface: cardBg,
         onPrimary: Colors.black,
       ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: cardBgLight,
+        border: OutlineInputBorder(
+          borderSide: BorderSide.none,
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: cardBg,
+        modalBackgroundColor: cardBg,
+        dragHandleColor: Color(0xffb3b3b3),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: cardBg,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      dialogTheme: const DialogThemeData(backgroundColor: cardBg),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: primaryAccent,
+          foregroundColor: Colors.black,
+          shape: const StadiumBorder(),
+        ),
+      ),
       appBarTheme: const AppBarTheme(
         backgroundColor: background,
         elevation: 0,
@@ -45,9 +73,7 @@ class AppTheme {
       cardTheme: CardThemeData(
         color: cardBg,
         elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: cardBg,

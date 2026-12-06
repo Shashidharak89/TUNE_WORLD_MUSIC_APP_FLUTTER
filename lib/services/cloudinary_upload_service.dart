@@ -1,5 +1,7 @@
 import 'dart:async';
-import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+
 import 'dart:math';
 
 import 'package:dio/dio.dart';
@@ -41,19 +43,69 @@ class CloudinaryUploadService {
     required UploadSession session,
     Dio? transport,
     void Function(int bytesSent, int totalBytes)? onProgress,
+  }) => _send(
+    file,
+    session: session,
+    transport: transport,
+    onProgress: onProgress,
+    image: false,
+  );
+
+  static const audioPreset = String.fromEnvironment(
+    'CLOUDINARY_AUDIO_PRESET',
+    defaultValue: uploadPreset,
+  );
+  static const chunkSize = 6 * 1024 * 1024;
+  static final imageProgress =
+      ValueNotifier<
+        ({String name, int sent, int total, UploadSession session})?
+      >(null);
+
+  static Future<CloudinaryAsset> uploadImage(
+    PlatformFile file, {
+    UploadSession? session,
+    void Function(int, int)? onProgress,
   }) async {
-    const chunkSize = int.fromEnvironment(
-      'CLOUDINARY_CHUNK_BYTES',
-      defaultValue: 5 * 1024 * 1024,
-    );
+    final active = session ?? UploadSession();
+    try {
+      return await _send(
+        file,
+        session: active,
+        image: true,
+        onProgress: (sent, total) {
+          if (onProgress != null) {
+            onProgress(sent, total);
+          } else {
+            imageProgress.value = (
+              name: file.name,
+              sent: sent,
+              total: total,
+              session: active,
+            );
+          }
+        },
+      );
+    } finally {
+      if (imageProgress.value?.session == active) imageProgress.value = null;
+    }
+  }
+
+  static Future<CloudinaryAsset> _send(
+    PlatformFile file, {
+    required UploadSession session,
+    required bool image,
+    Dio? transport,
+    void Function(int, int)? onProgress,
+  }) async {
+    final type = image ? 'image' : 'video';
     final total = await file.length();
     final ext = file.extension?.toLowerCase() ?? '';
     if (chunkSize < 5 * 1024 * 1024 ||
-        !_audioExtensions.contains(ext) ||
+        !(image ? _imageExtensions : _audioExtensions).contains(ext) ||
         total <= 0 ||
-        total > maxAudioBytes) {
+        total > (image ? maxImageBytes : maxAudioBytes)) {
       throw const FormatException(
-        'Unsupported audio file, size or chunk configuration.',
+        'Unsupported file, size or chunk configuration.',
       );
     }
     final client =
@@ -72,10 +124,7 @@ class CloudinaryUploadService {
         for (var attempt = 0; ; attempt++) {
           session.check();
           final form = FormData.fromMap({
-            'upload_preset': const String.fromEnvironment(
-              'CLOUDINARY_AUDIO_PRESET',
-              defaultValue: 'tune_world_audio_unsigned',
-            ),
+            'upload_preset': image ? uploadPreset : audioPreset,
             'file': MultipartFile.fromStream(
               () => file.xFile.openRead(start, end),
               end - start,
@@ -86,19 +135,22 @@ class CloudinaryUploadService {
           // Only the file is last in the multipart body. Exclude headers and closing boundary.
           final prefix =
               form.length - (end - start) - (form.boundary.length + 8);
-          session.status =
-              'Uploading chunk ${start ~/ chunkSize + 1}/${(total / chunkSize).ceil()}';
+          session.status = total <= chunkSize
+              ? 'Uploading ${image ? "artwork" : "audio"}'
+              : 'Uploading chunk ${start ~/ chunkSize + 1}/${(total / chunkSize).ceil()}';
           onProgress?.call(start, total);
           try {
             final response = await client.post(
-              'https://api.cloudinary.com/v1_1/$cloudName/video/upload',
+              'https://api.cloudinary.com/v1_1/$cloudName/$type/upload',
               data: form,
               cancelToken: session.cancelToken,
               options: Options(
-                headers: {
-                  'X-Unique-Upload-Id': session.id,
-                  'Content-Range': 'bytes $start-${end - 1}/$total',
-                },
+                headers: total <= chunkSize
+                    ? null
+                    : {
+                        'X-Unique-Upload-Id': session.id,
+                        'Content-Range': 'bytes $start-${end - 1}/$total',
+                      },
               ),
               onSendProgress: (count, _) {
                 final sent =
@@ -112,7 +164,7 @@ class CloudinaryUploadService {
               throw const FormatException('Invalid Cloudinary response.');
             if (end == total) {
               if (body['done'] == false ||
-                  body['resource_type'] != 'video' ||
+                  body['resource_type'] != type ||
                   body['bytes'] != total ||
                   body['public_id'] is! String ||
                   Uri.tryParse(body['secure_url']?.toString() ?? '')?.scheme !=
@@ -125,7 +177,7 @@ class CloudinaryUploadService {
               return session.asset = CloudinaryAsset(
                 secureUrl: body['secure_url'],
                 publicId: body['public_id'],
-                resourceType: 'video',
+                resourceType: type,
                 format: body['format'] ?? '',
                 bytes: total,
                 duration: (body['duration'] as num?)?.toDouble(),
@@ -154,101 +206,6 @@ class CloudinaryUploadService {
     } finally {
       if (transport == null) client.close(force: true);
     }
-  }
-
-  /// Uploads a cover image as a Cloudinary `image` resource.
-  static Future<CloudinaryAsset> uploadImage(
-    PlatformFile file, {
-    void Function(int bytesSent, int totalBytes)? onProgress,
-  }) {
-    return _upload(
-      file,
-      resourceType: 'image',
-      supportedExtensions: _imageExtensions,
-      maxBytes: maxImageBytes,
-      onProgress: onProgress,
-    );
-  }
-
-  static Future<CloudinaryAsset> _upload(
-    PlatformFile file, {
-    required String resourceType,
-    required Set<String> supportedExtensions,
-    required int maxBytes,
-    void Function(int bytesSent, int totalBytes)? onProgress,
-  }) async {
-    if (cloudName.isEmpty || uploadPreset.isEmpty) {
-      throw StateError(
-        'Cloudinary cloud name and unsigned preset are required.',
-      );
-    }
-    final extension = file.extension?.toLowerCase() ?? '';
-    if (!supportedExtensions.contains(extension)) {
-      throw FormatException('Unsupported .$extension file: ${file.name}');
-    }
-    final fileLength = await file.length();
-    if (fileLength <= 0) {
-      throw FormatException('The selected file is empty.');
-    }
-    if (fileLength > maxBytes) {
-      final limitMb = maxBytes ~/ (1024 * 1024);
-      throw FormatException('File exceeds the $limitMb MB upload limit.');
-    }
-
-    final bytes = await file.readAsBytes();
-    if (bytes.isEmpty || bytes.length > maxBytes) {
-      throw FormatException(
-        'The selected file is empty or exceeds the upload limit.',
-      );
-    }
-
-    final request =
-        _MultipartRequestWithProgress(
-            'POST',
-            Uri.https(
-              'api.cloudinary.com',
-              '/v1_1/$cloudName/$resourceType/upload',
-            ),
-            onProgress: onProgress,
-          )
-          ..fields['upload_preset'] = uploadPreset
-          ..files.add(
-            http.MultipartFile.fromBytes(
-              'file',
-              bytes,
-              filename: file.name,
-              contentType: _contentType(extension),
-            ),
-          );
-
-    final streamed = await request.send().timeout(const Duration(minutes: 5));
-    final response = await http.Response.fromStream(streamed);
-    final body = jsonDecode(response.body);
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      final errorBody = body is Map<String, dynamic> ? body['error'] : null;
-      final message = errorBody is Map
-          ? errorBody['message']?.toString()
-          : null;
-      throw Exception(
-        message ?? 'Cloudinary upload failed (${response.statusCode}).',
-      );
-    }
-    if (body is! Map<String, dynamic> || body['secure_url'] == null) {
-      throw const FormatException(
-        'Cloudinary returned an unexpected upload response.',
-      );
-    }
-
-    return CloudinaryAsset(
-      secureUrl: body['secure_url'].toString(),
-      publicId: body['public_id']?.toString() ?? '',
-      resourceType: body['resource_type']?.toString() ?? resourceType,
-      // Only expose a MIME type when Cloudinary returned the stored format.
-      // The file extension is a request hint, not verified asset metadata.
-      format: body['format']?.toString() ?? '',
-      bytes: (body['bytes'] as num?)?.toInt() ?? bytes.length,
-      duration: (body['duration'] as num?)?.toDouble(),
-    );
   }
 
   static http.MediaType _contentType(String extension) {
@@ -306,34 +263,12 @@ class CloudinaryAsset {
   }
 }
 
-class _MultipartRequestWithProgress extends http.MultipartRequest {
-  _MultipartRequestWithProgress(super.method, super.url, {this.onProgress});
-
-  final void Function(int bytesSent, int totalBytes)? onProgress;
-
-  @override
-  http.ByteStream finalize() {
-    final stream = super.finalize();
-    if (onProgress == null) return stream;
-
-    final total = contentLength;
-    var sent = 0;
-    final transformer = StreamTransformer<List<int>, List<int>>.fromHandlers(
-      handleData: (data, sink) {
-        sent += data.length;
-        onProgress!(sent, total);
-        sink.add(data);
-      },
-    );
-    return http.ByteStream(stream.transform(transformer));
-  }
-}
-
 class UploadSession {
   final id = List.generate(
     16,
     (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
   ).join();
+  UploadSession? coverSession;
   CancelToken cancelToken = CancelToken();
   int ack = 0;
   String status = 'Preparing upload';
