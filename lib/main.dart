@@ -40,7 +40,7 @@ class TuneWorldApp extends StatelessWidget {
         title: 'Tune World',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.darkTheme,
-        home: HomeScreen(audioHandler: _audioHandler),
+        home: HomeScreen(key: HomeScreen.shellKey, audioHandler: _audioHandler),
       ),
     );
   }

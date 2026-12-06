@@ -211,6 +211,17 @@ service cloud.firestore {
     // AUDIO-PLAYLIST ASSOCIATIONS
     // ==============================
 
+    match /likedSongs/{likeId} {
+      allow read, delete: if isOwner(resource.data.userId);
+      allow create: if isOwner(request.resource.data.userId) &&
+        request.resource.data.keys().hasOnly(['userId', 'audioId', 'createdAt']) &&
+        request.resource.data.audioId is string &&
+        request.resource.data.audioId.matches('[^/]+') &&
+        likeId == request.auth.uid + '__' + request.resource.data.audioId &&
+        request.resource.data.createdAt == request.time &&
+        canReadAudio(get(/databases/$(database)/documents/audios/$(request.resource.data.audioId)).data);
+    }
+
     match /audioPlaylists/{entryId} {
 
       // Link records are visible with their public/unlisted playlist. Track

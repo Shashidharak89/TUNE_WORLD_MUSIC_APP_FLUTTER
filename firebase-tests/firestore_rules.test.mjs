@@ -246,3 +246,20 @@ test('empty playlist, offline lookup, and concurrent insert', async () => {
   await disableNetwork(db);
   await assert.rejects(getDocsFromServer(lookup));
 });
+
+test('likes are canonical, private, immutable references to readable tracks', async () => {
+  const alice = env.authenticatedContext('alice').firestore();
+  const bob = env.authenticatedContext('bob').firestore();
+  const data = {userId: 'alice', audioId: 'public-track', createdAt: serverTimestamp()};
+  const path = 'likedSongs/alice__public-track';
+  await assertFails(setDoc(doc(bob, path), data));
+  await assertFails(setDoc(doc(alice, 'likedSongs/duplicate'), data));
+  await assertFails(setDoc(doc(alice, 'likedSongs/alice__private-track'), {...data, audioId: 'private-track'}));
+  await assertSucceeds(setDoc(doc(alice, path), data));
+  await assertSucceeds(getDocs(query(collection(alice, 'likedSongs'), where('userId', '==', 'alice'))));
+  await assertFails(getDocs(collection(alice, 'likedSongs')));
+  await assertFails(getDoc(doc(bob, path)));
+  await assertFails(updateDoc(doc(alice, path), {audioId: 'another-track'}));
+  await assertFails(deleteDoc(doc(bob, path)));
+  await assertSucceeds(deleteDoc(doc(alice, path)));
+});

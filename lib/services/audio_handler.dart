@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:async';
 
 import 'recent_activity.dart';
 
@@ -40,6 +41,16 @@ class TuneWorldAudioHandler extends BaseAudioHandler
   AudioPlayer get player => _player;
   List<AudioModel> get playlist => _playlist;
   int get currentIndex => _currentIndex;
+  final _sourceTracks = <String>{};
+  bool get currentInSource => _currentIndex >= 0 && _currentIndex < _playlist.length &&
+      _sourceTracks.contains(_playlist[_currentIndex].id);
+  String? sourcePlaylistId;
+  String? sourceOwnerId;
+  Timer? _sleepTimer;
+  void setSleepTimer(int minutes) {
+    _sleepTimer?.cancel();
+    if (minutes > 0) _sleepTimer = Timer(Duration(minutes: minutes), pause);
+  }
   bool get isShuffle => _isShuffle;
 
   TuneWorldAudioHandler({
@@ -163,6 +174,7 @@ class TuneWorldAudioHandler extends BaseAudioHandler
     }
     _playlist.insert(next ? _currentIndex + 1 : _playlist.length, song);
     if (next) {
+      _shufflePreview = _currentIndex + 1;
       _playedIndices.removeWhere((i) => i > _currentIndex);
       _shuffleHistory.removeWhere((i) => i > _currentIndex);
     }
@@ -170,6 +182,7 @@ class TuneWorldAudioHandler extends BaseAudioHandler
   }
 
   void appendQueue(List<AudioModel> newAudios) {
+    if (sourcePlaylistId != null) _sourceTracks.addAll(newAudios.map((song) => song.id));
     final known = _playlist.map((song) => song.id.isEmpty ? song.audioUrl : song.id).toSet();
     _playlist.addAll(newAudios.where((song) => known.add(song.id.isEmpty ? song.audioUrl : song.id)));
     _updateQueueItems();
@@ -200,8 +213,14 @@ class TuneWorldAudioHandler extends BaseAudioHandler
     int? index,
     Future<bool> Function()? fetchMoreCallback,
     String? source,
+    String? playlistId,
+    String? ownerId,
   }) async {
     if (!identical(queueList, _playlist)) {
+      _sourceTracks.clear();
+      if (playlistId != null) _sourceTracks.addAll((queueList ?? [audio]).map((song) => song.id));
+      sourcePlaylistId = playlistId;
+      sourceOwnerId = ownerId;
       _source = source ?? 'Library';
       _shuffleHistory.clear();
       _playedIndices.clear();

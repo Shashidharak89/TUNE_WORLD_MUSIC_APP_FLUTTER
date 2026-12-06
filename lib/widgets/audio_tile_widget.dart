@@ -1,3 +1,9 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import '../services/api_service.dart';
+import '../views/playlist_details_screen.dart';
+
 import 'package:flutter/material.dart';
 
 import 'package:provider/provider.dart';
@@ -22,6 +28,7 @@ class AudioTileWidget extends StatelessWidget {
   final Future<bool> Function()? onFetchMore;
   final String? playlistId;
   final String? playlistName;
+  final String? playlistOwnerId;
   final bool? isPlaylistOwner;
   final bool isDownloadedScreen;
   final VoidCallback? onDeleteDownloaded;
@@ -39,6 +46,7 @@ class AudioTileWidget extends StatelessWidget {
     this.onFetchMore,
     this.playlistId,
     this.playlistName,
+    this.playlistOwnerId,
     this.isPlaylistOwner,
     this.isDownloadedScreen = false,
     this.onDeleteDownloaded,
@@ -48,223 +56,236 @@ class AudioTileWidget extends StatelessWidget {
     this.onLongPress,
   });
 
-  void _showOptionsMenu(BuildContext context) {
+  void showOptionsMenu(BuildContext context, {bool fromPlayer = false}) {
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final isOwner = auth.isLoggedIn && auth.user?.id == audio.userId;
 
-    showModalBottomSheet(
+    final uid = auth.user?.id;
+    final url = Uri.tryParse(audio.audioUrl);
+    final cloudTrack =
+        audio.id.isNotEmpty &&
+        (url?.scheme == 'https' || url?.scheme == 'http');
+    final messenger = ScaffoldMessenger.of(context);
+    final likeState = uid != null && cloudTrack
+        ? ApiService.isLiked(uid, audio.id)
+        : null;
+    showModalBottomSheet<void>(
       context: context,
-      backgroundColor: AppTheme.cardBg,
+      backgroundColor: const Color(0xff202020),
+      showDragHandle: true,
+      useSafeArea: true,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        return SafeArea(
-          child: SingleChildScrollView(
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Header
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(8),
-                            color: AppTheme.purpleAccent.withValues(alpha: 0.2),
+        Widget action(IconData icon, String title, VoidCallback callback) =>
+            ListTile(
+              minTileHeight: 59,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              leading: Icon(icon, size: 25, color: Colors.grey.shade400),
+              title: Text(
+                title,
+                style: const TextStyle(color: Colors.white, fontSize: 16),
+              ),
+              onTap: () {
+                Navigator.pop(ctx);
+                callback();
+              },
+            );
+        return FractionallySizedBox(
+          heightFactor: .90,
+          child: SafeArea(
+            top: false,
+            child: ListView(
+              children: [
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                  leading: SizedBox.square(
+                    dimension: 52,
+                    child: audio.thumbnailImageUrl.isEmpty
+                        ? const Icon(Icons.music_note)
+                        : Image.network(
+                            audio.thumbnailImageUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) =>
+                                const Icon(Icons.music_note),
                           ),
-                          child: audio.thumbnailImageUrl.isNotEmpty
-                              ? ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Image.network(
-                                    audio.thumbnailImageUrl,
-                                    fit: BoxFit.cover,
-                                  ),
-                                )
-                              : const Icon(
-                                  Icons.music_note,
-                                  color: AppTheme.primaryAccent,
-                                ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                audio.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              Text(
-                                audio.userName ?? 'Tune World Artist',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: Colors.grey,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
-                  const Divider(color: Colors.white12),
-
-                  for (final next in [true, false])
-                    ListTile(
-                      leading: Icon(next ? Icons.skip_next : Icons.queue_music),
-                      title: Text(next ? 'Play next' : 'Add to queue'),
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        audioHandler.enqueue(audio, next: next);
-                      },
-                    ),
-                  // Option: Add to Playlist
-                  ListTile(
-                    leading: const Icon(
-                      Icons.playlist_add,
-                      color: AppTheme.primaryAccent,
-                    ),
-                    title: const Text(
-                      'Add to Playlist',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _showAddToPlaylistDialog(context);
-                    },
-                  ),
-
-                  // Option: Download Track
-                  ListTile(
-                    leading: const Icon(
-                      Icons.file_download_outlined,
-                      color: Colors.greenAccent,
-                    ),
-                    title: const Text(
-                      'Download Track',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                    subtitle: const Text(
-                      'Save to TuneWorld downloads',
-                      style: TextStyle(color: Colors.grey, fontSize: 11),
-                    ),
-                    onTap: () async {
-                      Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'Starting download for "${audio.name}"...',
-                          ),
-                        ),
-                      );
-                      final dlProv = Provider.of<DownloadProvider>(
-                        context,
-                        listen: false,
-                      );
-                      final success = await dlProv.downloadTrack(audio);
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              success
-                                  ? 'Downloaded "${audio.name}" successfully to Download/TuneWorld!'
-                                  : (dlProv.errorMessage ?? 'Download failed'),
-                            ),
-                            backgroundColor: success
-                                ? Colors.green
-                                : Colors.redAccent,
-                          ),
+                  title: Text(audio.name),
+                  subtitle: Text(audio.userName ?? ''),
+                ),
+                const Divider(color: Colors.white12),
+                if (cloudTrack && audio.visibility != 'private')
+                  action(
+                    Icons.share_outlined,
+                    defaultTargetPlatform == TargetPlatform.android && !kIsWeb
+                        ? 'Share'
+                        : 'Copy share link',
+                    () async {
+                      if (!kIsWeb &&
+                          defaultTargetPlatform == TargetPlatform.android) {
+                        await const MethodChannel('tune_world/share')
+                            .invokeMethod<void>('share', audio.audioUrl);
+                      } else {
+                        await Clipboard.setData(
+                          ClipboardData(text: audio.audioUrl),
+                        );
+                        messenger.showSnackBar(
+                          const SnackBar(content: Text('Song link copied')),
                         );
                       }
                     },
                   ),
-
-                  // Option: Remove from Playlist (if inside playlist and user is playlist owner)
-                  if (playlistId != null && (isPlaylistOwner ?? false))
-                    ListTile(
-                      leading: const Icon(
-                        Icons.playlist_remove,
-                        color: Colors.orangeAccent,
+                if (likeState != null)
+                  StreamBuilder<bool>(
+                    stream: likeState,
+                    builder: (context, snap) {
+                      if (snap.hasError)
+                        return const ListTile(title: Text('Likes unavailable'));
+                      if (!snap.hasData)
+                        return const SizedBox(
+                          height: 59,
+                          child: Center(child: LinearProgressIndicator()),
+                        );
+                      final liked = snap.data!;
+                      return action(
+                        liked ? Icons.favorite : Icons.favorite_outline,
+                        liked ? 'Unlike' : 'Like',
+                        () async {
+                          try {
+                            await ApiService.setLiked(uid!, audio.id, !liked);
+                          } catch (_) {
+                            messenger.showSnackBar(
+                              const SnackBar(
+                                content: Text('Could not update Liked Songs'),
+                              ),
+                            );
+                          }
+                        },
+                      );
+                    },
+                  ),
+                if (uid != null && cloudTrack)
+                  action(
+                    Icons.playlist_add,
+                    'Add to other playlist',
+                    () => _showAddToPlaylistDialog(context),
+                  ),
+                if (playlistId != null &&
+                    isPlaylistOwner == true &&
+                    playlistId != ApiService.likedPlaylistId)
+                  action(
+                    Icons.playlist_remove,
+                    'Remove from current playlist',
+                    () => _confirmRemoveFromPlaylist(context),
+                  ),
+                action(
+                  Icons.skip_next_outlined,
+                  'Play next',
+                  () => audioHandler.enqueue(audio, next: true),
+                ),
+                action(
+                  Icons.queue_music,
+                  'Add to queue',
+                  () => audioHandler.enqueue(audio),
+                ),
+                if (fromPlayer && playlistId != null)
+                  action(Icons.library_music_outlined, 'Go to playlist', () {
+                    final navigator = Navigator.of(context);
+                    navigator.popUntil((route) => route.isFirst);
+                    navigator.push(
+                      MaterialPageRoute(
+                        builder: (_) => PlaylistDetailsScreen(
+                          playlistId: playlistId!,
+                          audioHandler: audioHandler,
+                        ),
                       ),
-                      title: const Text(
-                        'Remove from Playlist',
-                        style: TextStyle(color: Colors.white),
+                    );
+                  }),
+                if (fromPlayer)
+                  action(Icons.bedtime_outlined, 'Sleep timer', () async {
+                    final minutes = await showDialog<int>(
+                      context: context,
+                      builder: (dialog) => SimpleDialog(
+                        title: const Text('Sleep timer'),
+                        children: [
+                          for (final min in [15, 30, 45, 60, 0])
+                            SimpleDialogOption(
+                              onPressed: () => Navigator.pop(dialog, min),
+                              child: Text(
+                                min == 0 ? 'Turn off' : '$min minutes',
+                              ),
+                            ),
+                        ],
                       ),
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        _confirmRemoveFromPlaylist(context);
-                      },
+                    );
+                    if (minutes != null) {
+                      audioHandler.setSleepTimer(minutes);
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            minutes == 0
+                                ? 'Sleep timer off'
+                                : 'Playback will pause in $minutes minutes',
+                          ),
+                        ),
+                      );
+                    }
+                  }),
+                action(
+                  Icons.info_outline,
+                  'View song details',
+                  () => showDialog(
+                    context: context,
+                    builder: (_) => AlertDialog(
+                      title: Text(audio.name),
+                      content: Text(
+                        [
+                          if (audio.userName != null) audio.userName!,
+                          audio.visibility,
+                          if (audio.mimeType != null) audio.mimeType!,
+                          if (audio.duration != null)
+                            '${audio.duration!.round()} seconds',
+                          if (audio.bytes != null) '${audio.bytes} bytes',
+                        ].join('\n'),
+                      ),
                     ),
-
-                  // Option: Edit Track (Owner only)
-                  if (isOwner)
-                    ListTile(
-                      leading: const Icon(
-                        Icons.edit_outlined,
-                        color: AppTheme.primaryAccent,
+                  ),
+                ),
+                if (cloudTrack)
+                  action(Icons.download_outlined, 'Download track', () async {
+                    final downloads = context.read<DownloadProvider>();
+                    final ok = await downloads.downloadTrack(audio);
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          ok
+                              ? 'Downloaded ${audio.name}'
+                              : downloads.errorMessage ?? 'Download failed',
+                        ),
                       ),
-                      title: const Text(
-                        'Edit Track Details',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        _showEditAudioDialog(context);
-                      },
-                    ),
-
-                  // Option: Delete Track (Owner only)
-                  if (isOwner)
-                    ListTile(
-                      leading: const Icon(
-                        Icons.delete_outline,
-                        color: Colors.redAccent,
-                      ),
-                      title: const Text(
-                        'Delete Track',
-                        style: TextStyle(color: Colors.redAccent),
-                      ),
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        _confirmDeleteAudio(context);
-                      },
-                    ),
-
-                  // Option: Delete Offline Copy (In Downloaded Screen)
-                  if (isDownloadedScreen && onDeleteDownloaded != null)
-                    ListTile(
-                      leading: const Icon(
-                        Icons.delete_forever,
-                        color: Colors.redAccent,
-                      ),
-                      title: const Text(
-                        'Remove Offline Download',
-                        style: TextStyle(color: Colors.redAccent),
-                      ),
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        onDeleteDownloaded!();
-                      },
-                    ),
-                ],
-              ),
+                    );
+                  }),
+                if (isOwner && cloudTrack)
+                  action(
+                    Icons.edit_outlined,
+                    'Edit song',
+                    () => _showEditAudioDialog(context),
+                  ),
+                if (isOwner && cloudTrack)
+                  action(
+                    Icons.delete_outline,
+                    'Delete song',
+                    () => _confirmDeleteAudio(context),
+                  ),
+                if (isDownloadedScreen && onDeleteDownloaded != null)
+                  action(
+                    Icons.delete_outline,
+                    'Remove offline download',
+                    onDeleteDownloaded!,
+                  ),
+              ],
             ),
           ),
         );
@@ -287,7 +308,12 @@ class AudioTileWidget extends StatelessWidget {
 
     final messenger = ScaffoldMessenger.of(context);
     final uid = auth.token!;
-    playlistProv.fetchMyPlaylists(token: auth.token!, page: 1, pageSize: 100, search: '');
+    playlistProv.fetchMyPlaylists(
+      token: auth.token!,
+      page: 1,
+      pageSize: 100,
+      search: '',
+    );
 
     showModalBottomSheet(
       context: context,
@@ -310,7 +336,10 @@ class AudioTileWidget extends StatelessWidget {
             }
 
             if (pProv.myPlaylists.isEmpty && pProv.errorMessage != null) {
-              return Padding(padding: const EdgeInsets.all(24), child: Text(pProv.errorMessage!));
+              return Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(pProv.errorMessage!),
+              );
             }
             if (pProv.myPlaylists.isEmpty) {
               return Padding(
@@ -354,12 +383,20 @@ class AudioTileWidget extends StatelessWidget {
                   Flexible(
                     child: ListView.builder(
                       shrinkWrap: true,
-                      itemCount: pProv.myPlaylists.length + (pProv.myPage < pProv.myTotalPages ? 1 : 0),
+                      itemCount:
+                          pProv.myPlaylists.length +
+                          (pProv.myPage < pProv.myTotalPages ? 1 : 0),
                       itemBuilder: (context, index) {
                         if (index == pProv.myPlaylists.length) {
-                          return TextButton(onPressed: pProv.isLoadingMoreMy ? null : () => pProv.loadMoreMyPlaylists(uid), child: const Text('More playlists'));
+                          return TextButton(
+                            onPressed: pProv.isLoadingMoreMy
+                                ? null
+                                : () => pProv.loadMoreMyPlaylists(uid),
+                            child: const Text('More playlists'),
+                          );
                         }
                         final pl = pProv.myPlaylists[index];
+                        if (pl.id == playlistId) return const SizedBox.shrink();
                         return ListTile(
                           leading: Container(
                             width: 40,
@@ -388,20 +425,41 @@ class AudioTileWidget extends StatelessWidget {
                           ),
                           onTap: () async {
                             Navigator.pop(ctx);
-                            final progress = messenger.showSnackBar(const SnackBar(
-                              duration: Duration(days: 1),
-                              content: Row(children: [SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)), SizedBox(width: 12), Text('Adding song…')]),
-                            ));
+                            final progress = messenger.showSnackBar(
+                              const SnackBar(
+                                duration: Duration(days: 1),
+                                content: Row(
+                                  children: [
+                                    SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                    SizedBox(width: 12),
+                                    Text('Adding song…'),
+                                  ],
+                                ),
+                              ),
+                            );
                             final added = await pProv.addAudioToPlaylist(
-                              token: uid, playlistId: pl.id, audioId: audio.id,
+                              token: uid,
+                              playlistId: pl.id,
+                              audioId: audio.id,
                             );
                             progress.close();
                             if (messenger.mounted) {
-                              messenger.showSnackBar(SnackBar(content: Text(switch (added) {
-                                true => 'Added to "${pl.name}"',
-                                false => 'Already in "${pl.name}"',
-                                null => pProv.errorMessage ?? 'Could not add song. Please retry.',
-                              })));
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(switch (added) {
+                                    true => 'Added to "${pl.name}"',
+                                    false => 'Already in "${pl.name}"',
+                                    null =>
+                                      pProv.errorMessage ??
+                                          'Could not add song. Please retry.',
+                                  }),
+                                ),
+                              );
                             }
                           },
                         );
@@ -767,9 +825,9 @@ class AudioTileWidget extends StatelessWidget {
                   ? AppTheme.primaryAccent.withValues(alpha: .10)
                   : Colors.transparent,
               child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(
+                contentPadding: EdgeInsets.symmetric(
                   horizontal: 12,
-                  vertical: 4,
+                  vertical: playlistId == null ? 4 : 0,
                 ),
                 leading: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -911,52 +969,56 @@ class AudioTileWidget extends StatelessWidget {
                     : Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          IconButton(
-                            icon: Icon(
-                              isSelected
-                                  ? (isPlaying
-                                        ? Icons.pause_circle_filled_rounded
-                                        : Icons.play_circle_fill_rounded)
-                                  : Icons.play_arrow_rounded,
-                              color: isSelected
-                                  ? AppTheme.primaryAccent
-                                  : Colors.white70,
-                              size: 28,
-                            ),
-                            onPressed: () {
-                              if (isSelected) {
-                                if (isPlaying) {
-                                  audioHandler.pause();
+                          if (playlistId == null)
+                            IconButton(
+                              icon: Icon(
+                                isSelected
+                                    ? (isPlaying
+                                          ? Icons.pause_circle_filled_rounded
+                                          : Icons.play_circle_fill_rounded)
+                                    : Icons.play_arrow_rounded,
+                                color: isSelected
+                                    ? AppTheme.primaryAccent
+                                    : Colors.white70,
+                                size: 28,
+                              ),
+                              onPressed: () {
+                                if (isSelected) {
+                                  if (isPlaying) {
+                                    audioHandler.pause();
+                                  } else {
+                                    audioHandler.play();
+                                  }
                                 } else {
-                                  audioHandler.play();
-                                }
-                              } else {
-                                audioHandler.playTrack(
-                                  audio,
-                                  source: playlistName,
-                                  queueList: playlistQueue,
-                                  index: index,
-                                  fetchMoreCallback: onFetchMore != null
-                                      ? () async {
-                                          final success = await onFetchMore!();
-                                          if (success) {
-                                            audioHandler.appendQueue(
-                                              playlistQueue,
-                                            );
+                                  audioHandler.playTrack(
+                                    audio,
+                                    source: playlistName,
+                                    playlistId: playlistId,
+                                    ownerId: playlistOwnerId,
+                                    queueList: playlistQueue,
+                                    index: index,
+                                    fetchMoreCallback: onFetchMore != null
+                                        ? () async {
+                                            final success =
+                                                await onFetchMore!();
+                                            if (success) {
+                                              audioHandler.appendQueue(
+                                                playlistQueue,
+                                              );
+                                            }
+                                            return success;
                                           }
-                                          return success;
-                                        }
-                                      : null,
-                                );
-                              }
-                            },
-                          ),
+                                        : null,
+                                  );
+                                }
+                              },
+                            ),
                           IconButton(
                             icon: const Icon(
                               Icons.more_vert,
                               color: Colors.white70,
                             ),
-                            onPressed: () => _showOptionsMenu(context),
+                            onPressed: () => showOptionsMenu(context),
                           ),
                         ],
                       ),
@@ -974,6 +1036,8 @@ class AudioTileWidget extends StatelessWidget {
                       audioHandler.playTrack(
                         audio,
                         source: playlistName,
+                        playlistId: playlistId,
+                        ownerId: playlistOwnerId,
                         queueList: playlistQueue,
                         index: index,
                         fetchMoreCallback: onFetchMore != null

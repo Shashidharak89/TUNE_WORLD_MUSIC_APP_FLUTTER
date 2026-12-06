@@ -42,6 +42,59 @@ class ApiService {
     return data;
   }
 
+  static const likedPlaylistId = 'virtual/liked';
+
+  static Query<Map<String, dynamic>> _likes(String uid) =>
+      _db.collection('likedSongs').where('userId', isEqualTo: _uid(uid));
+
+  static Stream<bool> isLiked(String uid, String audioId) =>
+      _likes(uid)
+          .where('audioId', isEqualTo: audioId)
+          .snapshots()
+          .map((snapshot) => snapshot.docs.isNotEmpty);
+
+  static Future<void> setLiked(String uid, String audioId, bool liked) {
+    final ref = _db.collection('likedSongs').doc('${_uid(uid)}__$audioId');
+    return liked
+        ? ref.set({
+            'userId': uid,
+            'audioId': audioId,
+            'createdAt': FieldValue.serverTimestamp(),
+          })
+        : ref.delete();
+  }
+
+  static Stream<List<AudioModel>> likedTracks(String uid) =>
+      _likes(uid).snapshots().asyncMap((snapshot) async {
+        final docs = snapshot.docs.toList()
+          ..sort((a, b) {
+            int time(QueryDocumentSnapshot doc) =>
+                (doc['createdAt'] as Timestamp?)?.microsecondsSinceEpoch ?? 0;
+            return time(b).compareTo(time(a));
+          });
+        final tracks = <AudioModel>[];
+        for (var i = 0; i < docs.length; i += 20) {
+          final batch = await Future.wait(
+            docs.skip(i).take(20).map((like) async {
+              try {
+                final track = await _db
+                    .collection('audios')
+                    .doc(like['audioId'] as String)
+                    .get();
+                return track.exists
+                    ? AudioModel.fromJson(_documentMap(track))
+                    : null;
+              } on FirebaseException catch (e) {
+                if (e.code == 'permission-denied') return null;
+                rethrow;
+              }
+            }),
+          );
+          tracks.addAll(batch.whereType<AudioModel>());
+        }
+        return tracks;
+      });
+
   static Query<Map<String, dynamic>> _search(
     Query<Map<String, dynamic>> query,
     String? search,
@@ -124,6 +177,7 @@ class ApiService {
     required String name,
     required String visibility,
     required PlatformFile audioFile,
+    required UploadSession session,
     PlatformFile? thumbnailFile,
     void Function(int bytesSent, int totalBytes)? onProgress,
   }) async {
@@ -133,26 +187,31 @@ class ApiService {
         (profile.data()?['name'] as String?) ??
         _auth.currentUser?.displayName ??
         '';
-    final audioLength = await audioFile.length();
-    final thumbnailLength = thumbnailFile == null
-        ? 0
-        : await thumbnailFile.length();
-    final totalBytes = audioLength + thumbnailLength;
-    final audio = await CloudinaryUploadService.uploadAudio(
-      audioFile,
-      onProgress: (sent, _) => onProgress?.call(sent, totalBytes),
-    );
-    CloudinaryAsset? thumbnail;
-    if (thumbnailFile != null) {
-      thumbnail = await CloudinaryUploadService.uploadImage(
-        thumbnailFile,
-        onProgress: (sent, _) =>
-            onProgress?.call(audioLength + sent, totalBytes),
-      );
-    }
-
+    session.owner ??= uid;
+    if (session.owner != uid)
+      throw StateError('Sign in with the original upload account.');
+    session.check();
+    final audio =
+        session.asset ??
+        await CloudinaryUploadService.uploadAudio(
+          audioFile,
+          session: session,
+          onProgress: onProgress,
+        );
+    session.check();
+    session.status = 'Finalizing';
+    onProgress?.call(audio.bytes, audio.bytes);
+    final thumbnail = thumbnailFile == null
+        ? null
+        : session.cover ??= await CloudinaryUploadService.uploadImage(
+            thumbnailFile,
+          );
+    session.check();
+    _uid(token);
+    session.committing = true;
+    onProgress?.call(audio.bytes, audio.bytes);
     final now = FieldValue.serverTimestamp();
-    final ref = _db.collection('audios').doc();
+    final ref = _db.collection('audios').doc(session.id);
     await ref.set({
       'name': name.trim(),
       'nameLowercase': name.trim().toLowerCase(),
@@ -170,7 +229,7 @@ class ApiService {
       if (audio.duration != null) 'duration': audio.duration,
       if (audio.audioMimeType != null) 'mimeType': audio.audioMimeType,
     });
-    onProgress?.call(totalBytes, totalBytes);
+    session.status = 'Upload successful';
     return AudioModel(
       id: ref.id,
       name: name.trim(),
@@ -376,15 +435,18 @@ class ApiService {
   }) async {
     final uid = _uid(token);
     for (final id in [playlistId, audioId]) {
-      if (id.isEmpty || id.contains('/')) throw ArgumentError('Invalid playlist or song ID.');
+      if (id.isEmpty || id.contains('/'))
+        throw ArgumentError('Invalid playlist or song ID.');
     }
     final playlist = await _db.collection('playlists').doc(playlistId).get();
     if (!playlist.exists || playlist.data()?['userId'] != uid) {
       throw StateError('Select a playlist you own.');
     }
     final links = _db.collection('audioPlaylists');
-    final membership = links.where('playlistId', isEqualTo: playlistId)
-        .where('audioId', isEqualTo: audioId).limit(1);
+    final membership = links
+        .where('playlistId', isEqualTo: playlistId)
+        .where('audioId', isEqualTo: audioId)
+        .limit(1);
     const server = GetOptions(source: Source.server);
     if ((await membership.get(server)).docs.isNotEmpty) return false;
     final audio = await _db.collection('audios').doc(audioId).get(server);
@@ -393,16 +455,20 @@ class ApiService {
     try {
       await _db.runTransaction((transaction) async {
         final current = await transaction.get(playlist.reference);
-        if (current.data()?['userId'] != uid) throw StateError('Playlist ownership changed.');
+        if (current.data()?['userId'] != uid)
+          throw StateError('Playlist ownership changed.');
         transaction.set(links.doc('${playlistId}__$audioId'), {
-        'playlistId': playlistId, 'audioId': audioId,
-        'createdAt': FieldValue.serverTimestamp(), 'position': position,
+          'playlistId': playlistId,
+          'audioId': audioId,
+          'createdAt': FieldValue.serverTimestamp(),
+          'position': position,
         });
       });
     } on FirebaseException catch (error) {
       // A competing insert wins at the same ID. Rules forbid replacing createdAt.
       if (error.code == 'permission-denied' &&
-          (await membership.get(server)).docs.isNotEmpty) return false;
+          (await membership.get(server)).docs.isNotEmpty)
+        return false;
       rethrow;
     }
     return true;
@@ -618,9 +684,11 @@ class ApiService {
     required String audioId,
   }) async {
     _uid(token);
-    final matches = await _db.collection('audioPlaylists')
+    final matches = await _db
+        .collection('audioPlaylists')
         .where('playlistId', isEqualTo: playlistId)
-        .where('audioId', isEqualTo: audioId).get(const GetOptions(source: Source.server));
+        .where('audioId', isEqualTo: audioId)
+        .get(const GetOptions(source: Source.server));
     for (final link in matches.docs) {
       await link.reference.delete();
     }

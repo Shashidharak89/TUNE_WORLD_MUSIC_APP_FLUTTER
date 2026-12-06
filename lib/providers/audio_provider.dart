@@ -1,3 +1,4 @@
+import '../services/cloudinary_upload_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:file_picker/file_picker.dart';
 import '../models/audio_model.dart';
@@ -200,6 +201,7 @@ class AudioProvider extends ChangeNotifier {
     required String name,
     required String visibility,
     required PlatformFile audioFile,
+    required UploadSession session,
     PlatformFile? thumbnailFile,
     void Function(int bytesSent, int totalBytes)? onProgress,
   }) async {
@@ -213,6 +215,7 @@ class AudioProvider extends ChangeNotifier {
         name: name,
         visibility: visibility,
         audioFile: audioFile,
+        session: session,
         thumbnailFile: thumbnailFile,
         onProgress: onProgress,
       );

@@ -1,3 +1,7 @@
+import '../widgets/audio_tile_widget.dart';
+import '../providers/auth_provider.dart';
+
+import 'package:provider/provider.dart';
 import 'package:just_audio/just_audio.dart' show LoopMode;
 
 import 'package:flutter/services.dart';
@@ -46,6 +50,30 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ),
         title: const Text('Now Playing'),
         actions: [
+          StreamBuilder(
+            stream: audioHandler.mediaItem,
+            builder: (context, snap) {
+              final i = audioHandler.currentIndex;
+              if (i < 0 || i >= audioHandler.playlist.length)
+                return const SizedBox.shrink();
+              return IconButton(
+                tooltip: 'Song options',
+                icon: const Icon(Icons.more_vert),
+                onPressed: () {
+                  AudioTileWidget(
+                    audio: audioHandler.playlist[i],
+                    audioHandler: audioHandler,
+                    playlistId: audioHandler.sourcePlaylistId,
+                    isPlaylistOwner:
+                        audioHandler.currentInSource &&
+                        audioHandler.sourceOwnerId != null &&
+                        context.read<AuthProvider>().user?.id ==
+                            audioHandler.sourceOwnerId,
+                  ).showOptionsMenu(context, fromPlayer: true);
+                },
+              );
+            },
+          ),
           IconButton(
             tooltip: 'Play queue',
             icon: const Icon(Icons.queue_music),
@@ -384,7 +412,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                           iconSize: 28,
                                           icon: Icon(
                                             Icons.repeat_one,
-                                            color: stateSnap.data?.repeatMode == AudioServiceRepeatMode.one
+                                            color:
+                                                stateSnap.data?.repeatMode ==
+                                                    AudioServiceRepeatMode.one
                                                 ? AppTheme.primaryAccent
                                                 : Colors.white70,
                                           ),

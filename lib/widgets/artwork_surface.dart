@@ -2,8 +2,16 @@ import 'package:flutter/material.dart';
 
 class ArtworkSurface extends StatefulWidget {
   final Uri? uri;
+  final Color fallback;
+  final Color bottom;
   final Widget child;
-  const ArtworkSurface({super.key, required this.uri, required this.child});
+  const ArtworkSurface({
+    super.key,
+    required this.uri,
+    required this.child,
+    this.fallback = const Color(0xff26372e),
+    this.bottom = const Color(0xff151515),
+  });
   @override
   State<ArtworkSurface> createState() => _ArtworkSurfaceState();
 }
@@ -55,10 +63,7 @@ class _ArtworkSurfaceState extends State<ArtworkSurface> {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            snapshot.data ?? const Color(0xff26372e),
-            const Color(0xff151515),
-          ],
+          colors: [snapshot.data ?? widget.fallback, widget.bottom],
         ),
       ),
       child: widget.child,

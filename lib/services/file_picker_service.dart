@@ -8,7 +8,7 @@ class FilePickerService {
     return FilePicker.pickFiles(
       type: type,
       allowMultiple: allowMultiple,
-      withData: true,
+      withData: type != FileType.audio,
     );
   }
 }

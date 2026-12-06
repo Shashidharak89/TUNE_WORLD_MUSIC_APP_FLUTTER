@@ -1,3 +1,12 @@
+import 'dart:math';
+
+import '../services/api_service.dart';
+import '../models/audio_model.dart';
+import '../widgets/liked_artwork.dart';
+import '../widgets/artwork_surface.dart';
+import '../widgets/mini_player_widget.dart';
+import 'home_screen.dart';
+
 import 'package:flutter/material.dart';
 
 import 'package:provider/provider.dart';
@@ -182,51 +191,30 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
     );
   }
 
+  bool get liked => widget.playlistId == ApiService.likedPlaylistId;
+  Stream<List<AudioModel>>? likes;
+  String? likesUid;
+  bool searching = false;
   void _loadDetails({int page = 1}) {
+    if (liked || !mounted) return;
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final playlistProv = Provider.of<PlaylistProvider>(context, listen: false);
-    playlistProv.fetchPlaylistDetails(
-      token: auth.token,
-      playlistId: widget.playlistId,
-      page: page,
-      pageSize: 50,
-      search: _searchController.text.trim(),
-    ).then((_) {
-      final playlist = playlistProv.currentPlaylist;
-      if (mounted && playlist?.id == widget.playlistId && playlistProv.errorMessage == null) {
-        RecentActivity.instance.record('playlists', playlist!.toJson());
-      }
-    });
-  }
-
-  void _playPlaylist() {
-    final playlistProv = Provider.of<PlaylistProvider>(context, listen: false);
-    final auth = Provider.of<AuthProvider>(context, listen: false);
-
-    if (playlistProv.currentPlaylistAudios.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No songs in this playlist to play')),
-      );
-      return;
-    }
-
-    widget.audioHandler.playTrack(
-      playlistProv.currentPlaylistAudios[0],
-      source: playlistProv.currentPlaylist?.name,
-      queueList: playlistProv.currentPlaylistAudios,
-      index: 0,
-      fetchMoreCallback: () async {
-        final success = await playlistProv.loadMorePlaylistDetails(
+    playlistProv
+        .fetchPlaylistDetails(
           token: auth.token,
           playlistId: widget.playlistId,
+          page: page,
+          pageSize: 50,
           search: _searchController.text.trim(),
-        );
-        if (success) {
-          widget.audioHandler.appendQueue(playlistProv.currentPlaylistAudios);
-        }
-        return success;
-      },
-    );
+        )
+        .then((_) {
+          final playlist = playlistProv.currentPlaylist;
+          if (mounted &&
+              playlist?.id == widget.playlistId &&
+              playlistProv.errorMessage == null) {
+            RecentActivity.instance.record('playlists', playlist!.toJson());
+          }
+        });
   }
 
   void _showEditPlaylistDialog(BuildContext context, PlaylistModel playlist) {
@@ -501,6 +489,79 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
     final auth = Provider.of<AuthProvider>(context);
     final pProv = Provider.of<PlaylistProvider>(context);
 
+    if (liked) {
+      final uid = auth.user?.id;
+      if (uid == null)
+        return const Scaffold(
+          body: Center(child: Text('Sign in to view Liked Songs')),
+        );
+      if (uid != likesUid) {
+        likesUid = uid;
+        likes = ApiService.likedTracks(uid);
+      }
+      return StreamBuilder<List<AudioModel>>(
+        key: ValueKey(uid),
+        stream: likes,
+        builder: (context, snapshot) {
+          final all = snapshot.data ?? [];
+          return _page(
+            auth,
+            pProv,
+            PlaylistModel(
+              id: widget.playlistId,
+              name: 'Liked Songs',
+              visibility: 'private',
+              userId: uid,
+              userName: auth.user?.name,
+              imageUrl: '',
+            ),
+            all
+                .where(
+                  (a) => a.name.toLowerCase().contains(
+                    _searchController.text.trim().toLowerCase(),
+                  ),
+                )
+                .toList(),
+            all.length,
+            snapshot.connectionState == ConnectionState.waiting,
+            snapshot.hasError ? 'Could not load liked songs' : null,
+          );
+        },
+      );
+    }
+    return _page(
+      auth,
+      pProv,
+      pProv.currentPlaylist,
+      pProv.currentPlaylistAudios,
+      pProv.songCount,
+      pProv.isLoadingDetails,
+      pProv.errorMessage,
+    );
+  }
+
+  Widget _page(
+    AuthProvider auth,
+    PlaylistProvider pProv,
+    PlaylistModel? playlist,
+    List<AudioModel> songs,
+    int count,
+    bool loading,
+    String? error,
+  ) {
+    final handler = widget.audioHandler;
+    final ownerId = playlist?.userId;
+    final search = _searchController.text.trim();
+    final playlistId = widget.playlistId;
+    Future<bool> more() async {
+      if (pProv.currentPlaylist?.id != playlistId) return false;
+      return pProv.loadMorePlaylistDetails(
+        token: auth.token,
+        playlistId: playlistId,
+        search: search,
+      );
+    }
+
     return PopScope(
       canPop: !_isMultiSelectMode,
       onPopInvokedWithResult: (bool didPop, dynamic result) {
@@ -513,7 +574,7 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
         }
       },
       child: Scaffold(
-        backgroundColor: AppTheme.background,
+        backgroundColor: const Color(0xff121212),
         appBar: _isMultiSelectMode
             ? AppBar(
                 backgroundColor: AppTheme.cardBg,
@@ -537,9 +598,7 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                   TextButton(
                     onPressed: () {
                       setState(() {
-                        _selectedAudioIds.addAll(
-                          pProv.currentPlaylistAudios.map((a) => a.id),
-                        );
+                        _selectedAudioIds.addAll(songs.map((a) => a.id));
                       });
                     },
                     child: const Text(
@@ -560,21 +619,35 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                   ),
                 ],
               )
-            : AppBar(title: const Text('Playlist Details')),
+            : null,
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MiniPlayerWidget(audioHandler: handler),
+            NavigationBar(
+              selectedIndex: 2,
+              destinations: HomeScreen.destinations,
+              onDestinationSelected: (i) {
+                HomeScreen.openDestination(i);
+                Navigator.popUntil(context, (r) => r.isFirst);
+              },
+            ),
+          ],
+        ),
         body: Builder(
           builder: (context) {
-            if (pProv.isLoadingDetails) {
+            if (loading) {
               return const Center(
                 child: CircularProgressIndicator(color: AppTheme.primaryAccent),
               );
             }
 
-            if (pProv.errorMessage != null && pProv.currentPlaylist == null) {
+            if (error != null && (liked || playlist?.id != playlistId)) {
               return Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24.0),
                   child: Text(
-                    pProv.errorMessage!,
+                    error,
                     style: const TextStyle(
                       color: Colors.redAccent,
                       fontSize: 16,
@@ -585,235 +658,243 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
               );
             }
 
-            final playlist = pProv.currentPlaylist;
-            if (playlist == null) return const SizedBox.shrink();
+            if (playlist == null || playlist.id != playlistId)
+              return const SizedBox.shrink();
 
-            final isOwner =
-                auth.isLoggedIn &&
-                (auth.user?.id == playlist.userId ||
-                    auth.user?.id == playlist.id ||
-                    playlist.userId.isEmpty);
-
+            final isOwner = !liked && auth.user?.id == playlist.userId;
+            final size = (MediaQuery.sizeOf(context).width * .6).clamp(
+              140.0,
+              260.0,
+            );
             return Stack(
               children: [
                 NestedScrollView(
-                  floatHeaderSlivers: true,
-                  headerSliverBuilder: (context, innerBoxIsScrolled) {
-                    return [
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
-                          child: Center(
-                            child: SizedBox.square(
-                              dimension:
-                                  (MediaQuery.sizeOf(context).width * .60)
-                                      .clamp(120.0, 280.0)
-                                      .toDouble(),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(5),
-                                child: playlist.imageUrl.isEmpty
-                                    ? const Icon(Icons.queue_music, size: 80)
-                                    : Image.network(
-                                        playlist.imageUrl,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, __, ___) =>
-                                            const Icon(
-                                              Icons.queue_music,
-                                              size: 80,
-                                            ),
-                                      ),
+                  headerSliverBuilder: (context, scrolled) => [
+                    SliverAppBar(
+                      pinned: true,
+                      backgroundColor: const Color(0xff121212),
+                      expandedHeight: size + 68,
+                      title: scrolled ? Text(playlist.name) : null,
+                      flexibleSpace: FlexibleSpaceBar(
+                        collapseMode: CollapseMode.parallax,
+                        background: ArtworkSurface(
+                          uri: playlist.imageUrl.isEmpty
+                              ? null
+                              : Uri.tryParse(playlist.imageUrl),
+                          fallback: liked
+                              ? const Color(0xff503294)
+                              : const Color(0xff33493f),
+                          bottom: const Color(0xff121212),
+                          child: SafeArea(
+                            bottom: false,
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: SizedBox.square(
+                                  dimension: size,
+                                  child: liked
+                                      ? LikedArtwork(size: size)
+                                      : playlist.imageUrl.isEmpty
+                                      ? const ColoredBox(
+                                          color: Color(0xff303030),
+                                          child: Icon(
+                                            Icons.queue_music,
+                                            size: 76,
+                                          ),
+                                        )
+                                      : Image.network(
+                                          playlist.imageUrl,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) =>
+                                              const Icon(
+                                                Icons.queue_music,
+                                                size: 76,
+                                              ),
+                                        ),
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                      SliverAppBar(
-                        floating: true,
-                        snap: true,
-                        pinned: false,
-                        backgroundColor: AppTheme.background,
-                        elevation: 0,
-                        automaticallyImplyLeading: false,
-                        toolbarHeight: isOwner ? 250.0 : 210.0,
-                        title: Container(
-                          padding: const EdgeInsets.all(0),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              // Header Card with Actions & Play Button
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.cardBg,
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: AppTheme.primaryAccent.withValues(
-                                      alpha: 0.2,
-                                    ),
-                                  ),
-                                ),
-                                child: Column(
+                    ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              playlist.name,
+                              style: const TextStyle(
+                                fontSize: 30,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(playlist.userName ?? 'Tune World'),
+                            Text(
+                              '$count ${count == 1 ? "song" : "songs"}',
+                              style: const TextStyle(color: Colors.white60),
+                            ),
+                            StreamBuilder(
+                              stream: handler.playbackState,
+                              builder: (context, state) {
+                                final active =
+                                    handler.sourcePlaylistId == playlistId;
+                                final playing =
+                                    active &&
+                                    handler.playbackState.value.playing;
+                                void start(int i) => handler.playTrack(
+                                  songs[i],
+                                  source: playlist.name,
+                                  playlistId: playlistId,
+                                  ownerId: ownerId,
+                                  queueList: songs,
+                                  index: i,
+                                  fetchMoreCallback: liked
+                                      ? null
+                                      : () async {
+                                          final ok = await more();
+                                          if (ok)
+                                            handler.appendQueue(
+                                              pProv.currentPlaylistAudios,
+                                            );
+                                          return ok;
+                                        },
+                                );
+                                return Row(
                                   children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                playlist.name,
-                                                style: const TextStyle(
-                                                  fontSize: 24,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: Colors.white,
-                                                ),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
+                                    IconButton(
+                                      tooltip: 'Search playlist',
+                                      icon: const Icon(Icons.search),
+                                      onPressed: () => setState(
+                                        () => searching = !searching,
+                                      ),
+                                    ),
+                                    PopupMenuButton<String>(
+                                      onSelected: (action) {
+                                        if (action == 'edit')
+                                          _showEditPlaylistDialog(
+                                            context,
+                                            playlist,
+                                          );
+                                        if (action == 'delete')
+                                          _confirmDeletePlaylist(
+                                            context,
+                                            playlist,
+                                          );
+                                        if (action == 'details')
+                                          showDialog(
+                                            context: context,
+                                            builder: (_) => AlertDialog(
+                                              title: Text(playlist.name),
+                                              content: Text(
+                                                '${playlist.visibility} playlist · $count songs',
                                               ),
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                'Created by ${playlist.userName ?? "User"} · ${pProv.songCount} songs',
-                                                style: const TextStyle(
-                                                  color: Colors.grey,
-                                                  fontSize: 12,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 4),
-                                              Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 8,
-                                                      vertical: 2,
-                                                    ),
-                                                decoration: BoxDecoration(
-                                                  color: AppTheme.primaryAccent
-                                                      .withValues(alpha: 0.15),
-                                                  borderRadius:
-                                                      BorderRadius.circular(6),
-                                                ),
-                                                child: Text(
-                                                  'Visibility: ${playlist.visibility.toUpperCase()}',
-                                                  style: const TextStyle(
-                                                    color:
-                                                        AppTheme.primaryAccent,
-                                                    fontSize: 10,
-                                                    fontWeight: FontWeight.bold,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
+                                            ),
+                                          );
+                                      },
+                                      itemBuilder: (_) => [
+                                        const PopupMenuItem(
+                                          value: 'details',
+                                          child: Text('Playlist details'),
                                         ),
                                         if (isOwner)
-                                          Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              IconButton(
-                                                icon: const Icon(
-                                                  Icons.edit_outlined,
-                                                  color: AppTheme.primaryAccent,
-                                                  size: 20,
-                                                ),
-                                                onPressed: () =>
-                                                    _showEditPlaylistDialog(
-                                                      context,
-                                                      playlist,
-                                                    ),
-                                              ),
-                                              IconButton(
-                                                icon: const Icon(
-                                                  Icons.delete_outline,
-                                                  color: Colors.redAccent,
-                                                  size: 20,
-                                                ),
-                                                onPressed: () =>
-                                                    _confirmDeletePlaylist(
-                                                      context,
-                                                      playlist,
-                                                    ),
-                                              ),
-                                            ],
+                                          const PopupMenuItem(
+                                            value: 'edit',
+                                            child: Text('Edit playlist'),
+                                          ),
+                                        if (isOwner)
+                                          const PopupMenuItem(
+                                            value: 'delete',
+                                            child: Text('Delete playlist'),
                                           ),
                                       ],
                                     ),
-                                    const SizedBox(height: 8),
-                                    // Play Playlist Button
-                                    SizedBox(
-                                      width: double.infinity,
-                                      child: ElevatedButton.icon(
-                                        onPressed: _playPlaylist,
-                                        icon: const Icon(
-                                          Icons.play_arrow_rounded,
-                                          color: Colors.black,
-                                          size: 22,
-                                        ),
-                                        label: const Text(
-                                          'Play Playlist',
-                                          style: TextStyle(
-                                            color: Colors.black,
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 14,
-                                          ),
-                                        ),
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor:
-                                              AppTheme.primaryAccent,
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 8,
-                                          ),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              10,
-                                            ),
-                                          ),
-                                        ),
+                                    const Spacer(),
+                                    IconButton(
+                                      tooltip: 'Shuffle',
+                                      icon: Icon(
+                                        Icons.shuffle,
+                                        color: handler.isShuffle
+                                            ? Colors.greenAccent
+                                            : Colors.white70,
                                       ),
+                                      onPressed: songs.isEmpty
+                                          ? null
+                                          : () {
+                                              handler.toggleShuffle();
+                                              if (!active)
+                                                start(
+                                                  handler.isShuffle
+                                                      ? Random().nextInt(
+                                                          songs.length,
+                                                        )
+                                                      : 0,
+                                                );
+                                            },
+                                    ),
+                                    IconButton.filled(
+                                      tooltip: playing
+                                          ? 'Pause'
+                                          : 'Play playlist',
+                                      style: IconButton.styleFrom(
+                                        backgroundColor: const Color(
+                                          0xff1ed760,
+                                        ),
+                                        foregroundColor: Colors.black,
+                                        fixedSize: const Size.square(56),
+                                      ),
+                                      iconSize: 34,
+                                      icon: Icon(
+                                        playing
+                                            ? Icons.pause_rounded
+                                            : Icons.play_arrow_rounded,
+                                      ),
+                                      onPressed: songs.isEmpty
+                                          ? null
+                                          : () {
+                                              if (active) {
+                                                if (playing) {
+                                                  handler.pause();
+                                                } else {
+                                                  handler.play();
+                                                }
+                                              } else {
+                                                start(
+                                                  handler.isShuffle
+                                                      ? Random().nextInt(
+                                                          songs.length,
+                                                        )
+                                                      : 0,
+                                                );
+                                              }
+                                            },
                                     ),
                                   ],
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              // Search inside playlist
+                                );
+                              },
+                            ),
+                            if (searching)
                               TextField(
                                 controller: _searchController,
-                                style: const TextStyle(color: Colors.white),
-                                decoration: InputDecoration(
-                                  hintText: 'Search songs in playlist...',
-                                  hintStyle: const TextStyle(
-                                    color: Colors.grey,
-                                    fontSize: 13,
-                                  ),
-                                  prefixIcon: const Icon(
-                                    Icons.search,
-                                    color: AppTheme.primaryAccent,
-                                  ),
-                                  suffixIcon: IconButton(
-                                    icon: const Icon(
-                                      Icons.send,
-                                      color: AppTheme.primaryAccent,
-                                    ),
-                                    onPressed: () => _loadDetails(page: 1),
-                                  ),
-                                  filled: true,
-                                  fillColor: AppTheme.cardBg,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    vertical: 0,
-                                    horizontal: 14,
-                                  ),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                    borderSide: BorderSide.none,
-                                  ),
+                                autofocus: true,
+                                decoration: const InputDecoration(
+                                  hintText: 'Search songs in playlist',
                                 ),
+                                onChanged: liked
+                                    ? (_) => setState(() {})
+                                    : null,
+                                onSubmitted: (_) => _loadDetails(),
                               ),
-                            ],
-                          ),
+                          ],
                         ),
                       ),
-                    ];
-                  },
-                  body: pProv.currentPlaylistAudios.isEmpty
+                    ),
+                  ],
+                  body: songs.isEmpty
                       ? const Center(
                           child: Text(
                             'No songs found in this playlist',
@@ -821,14 +902,15 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                           ),
                         )
                       : ListView.builder(
-                          itemCount: pProv.currentPlaylistAudios.length + 1,
+                          itemCount: songs.length + 1,
                           padding: EdgeInsets.only(
                             bottom: _isMultiSelectMode ? 160 : 120,
                           ),
                           itemBuilder: (context, index) {
-                            if (index == pProv.currentPlaylistAudios.length) {
+                            if (index == songs.length) {
                               // View More Button at bottom of list
-                              if (pProv.detailsPage < pProv.detailsTotalPages) {
+                              if (!liked &&
+                                  pProv.detailsPage < pProv.detailsTotalPages) {
                                 return Padding(
                                   padding: const EdgeInsets.all(16.0),
                                   child: Center(
@@ -887,12 +969,14 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                               return const SizedBox(height: 80);
                             }
 
-                            final song = pProv.currentPlaylistAudios[index];
+                            final song = songs[index];
                             return AudioTileWidget(
                               playlistName: playlist.name,
+                              playlistOwnerId: ownerId,
+                              onFetchMore: liked ? null : more,
                               audio: song,
                               audioHandler: widget.audioHandler,
-                              playlistQueue: pProv.currentPlaylistAudios,
+                              playlistQueue: songs,
                               index: index,
                               playlistId: widget.playlistId,
                               isPlaylistOwner: isOwner,
